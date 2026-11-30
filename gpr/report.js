@@ -34,6 +34,7 @@ function repaginateMockup(document,rows,o){
  return count;
 }
 function plan(rows,start,end,paper='A3',span,mode='gantt',targetPages=0,o={}){if(isReadableMockup({...o,mode})&&o.layout!=='fit')return readableMockupPlan(rows,start,end,paper,span,{...o,mode});
+ if(mode==='dynamics'&&o.layout==='readable'&&rootWindow().GPR_CUTS?.printPlan)return rootWindow().GPR_CUTS.printPlan(rows,start,end,paper,span,targetPages,o);
  const a=day(start),b=day(end);if(!Number.isFinite(a+b)||b<a||b-a>730*DAY)throw Error('Выберите период от 1 до 730 дней.');if(!rows.length)throw Error('В выборке нет строк для печати.');
  const days=mode==='cut'||mode==='dynamics'?Math.round((b-a)/DAY)+1:mode==='facts'&&o.layout==='readable'?Math.min(span||28,paper==='A3'?28:14):span||(paper==='A3'?28:14),readable=o.layout==='readable',limit=paper==='A3'?22:14,budget=paper==='A3'?190:116,chars=paper==='A3'?48:34,chunks=[],by=new Map(rows.map(t=>[t.id,t]));let chunk=[],height=0,lastSection=null;
  const rowHeight=t=>Math.max(t.summary?8:9,o.showPredecessors?(t.reportPredecessors?.length||1)*4+3:0,o.showSuccessors?(t.reportSuccessors?.length||1)*4+3:0,Math.ceil(String(t.name||'').length/chars)*4+(t.context?Math.ceil(String(t.context).length/(chars+14))*3.2:0)+3);
@@ -147,7 +148,7 @@ function preview(document,rows,options){
   if(slider){options.ganttWidth=+slider.value;const cols=new Map(timelineColumns(options));for(const page of root.querySelectorAll('.report-page[data-start]')){
    for(const col of page.querySelectorAll('col[data-column]'))if(cols.has(col.dataset.column))col.style.width=cols.get(col.dataset.column)+'%';
    const scale=calendarScale(+page.dataset.start,+page.dataset.end,options),todayLine=page.querySelector('.report-days .report-today')?.outerHTML||'';page.querySelector('.report-months').innerHTML=scale.months;page.querySelector('.report-days').innerHTML=scale.days+todayLine;page.dataset.calendarDetail=scale.detail;
-  }}if(isReadableMockup(options)&&options.layout!=='fit'){pages=repaginateMockup(document,rows,options);root.querySelector('.report-actions>b').textContent='Предпросмотр · '+(options.paper||'A3')+' · Листов: '+pages;}fitPages(document);drawLinks(document);sizeInfo();
+  }}if(options.mode==='dynamics'&&options.layout!=='fit'){pages=rootWindow().GPR_CUTS.repaginate(document,rows,options);root.querySelector('.report-actions>b').textContent='Предпросмотр · '+(options.paper||'A3')+' · Листов: '+pages;}if(isReadableMockup(options)&&options.layout!=='fit'){pages=repaginateMockup(document,rows,options);root.querySelector('.report-actions>b').textContent='Предпросмотр · '+(options.paper||'A3')+' · Листов: '+pages;}fitPages(document);drawLinks(document);sizeInfo();
  };
  if(fontSelect)fontSelect.onchange=()=>{const setting=document.getElementById('printMockupFont');if(setting)setting.value=fontSelect.value;applyWidth();};
  if(slider)slider.oninput=()=>{
@@ -155,7 +156,7 @@ function preview(document,rows,options){
   const setting=document.getElementById('printGanttWidth');if(setting){setting.value=slider.value;document.getElementById('printGanttWidthValue').textContent=slider.value+'% · таблица '+(100-slider.value)+'%';}
   if(frame!==null)window.cancelAnimationFrame(frame);frame=window.requestAnimationFrame(()=>{frame=null;applyWidth();});
  };
- if(isReadableMockup(options)&&options.layout!=='fit'){pages=repaginateMockup(document,rows,options);root.querySelector('.report-actions>b').textContent='Предпросмотр · '+(options.paper||'A3')+' · Листов: '+pages;}fitPages(document);drawLinks(document);sizeInfo();
+ if(options.mode==='dynamics'&&options.layout!=='fit'){pages=rootWindow().GPR_CUTS.repaginate(document,rows,options);root.querySelector('.report-actions>b').textContent='Предпросмотр · '+(options.paper||'A3')+' · Листов: '+pages;}if(isReadableMockup(options)&&options.layout!=='fit'){pages=repaginateMockup(document,rows,options);root.querySelector('.report-actions>b').textContent='Предпросмотр · '+(options.paper||'A3')+' · Листов: '+pages;}fitPages(document);drawLinks(document);sizeInfo();
  flushPrintLayout=()=>{if(frame!==null){window.cancelAnimationFrame(frame);frame=null;applyWidth();}};document.getElementById('reportPrint').onclick=()=>{flushPrintLayout();window.print();};
  document.getElementById('reportClose').onclick=()=>{if(frame!==null)window.cancelAnimationFrame(frame);flushPrintLayout=()=>{};close(document);};return pages;
 }
@@ -165,6 +166,7 @@ if(typeof window!=='undefined'){
 }
 root.GPR_REPORT={markContinuations,isReadableMockup,mockupFontSize,mockupPart,readableMockupPlan,repaginateMockup,barThickness,fittedBarThickness,fitBarThickness,calendarArtwork,ganttWidth,timelineColumns,dependencyColumns,dependencyRows,dependencyCell,dependencyLegend,overallProgressHtml,reportMetricsHtml,refreshGroups,metrics,metricsHtml,progressValue,sectionRows,calendarScale,overlaps,filterRows,plan,html,prepare,preview,close,drawLinks,fitPages};if(typeof module!=='undefined')module.exports=root.GPR_REPORT;
 })(typeof window!=='undefined'?window:globalThis);
+
 
 
 

@@ -264,3 +264,12 @@ svg.links .arrowhead{fill:context-stroke;stroke:none}
 .lab .planned-rate,.chead .planned-rate{flex:0 0 100px;width:100px}.chead .planned-rate{white-space:normal;line-height:1.2}.planned-rate .ratein{width:86px}
 
 .facade-cut .cut-group th{background:var(--surface2);border-top:2px solid var(--line2);text-align:left;padding:8px 10px}.facade-cut .cut-group button{display:block;width:100%;border:0;padding:0;background:transparent;color:var(--ink);font:inherit;font-weight:650;text-align:left;cursor:pointer}.facade-cut .cut-group span{font-size:12px;font-weight:400;color:var(--muted);margin-left:10px}
+
+
+/* Facade columns: readiness follows work; both pace columns are opt-in. */
+.hide-planned-rate .planned-rate{display:none!important}
+.lab .task-status,.chead .task-status{width:136px;flex:0 0 136px;font-size:12px;text-align:center;overflow:hidden}
+.task-status .statusin{width:100%;min-width:0;padding:4px 2px;font:inherit;color:inherit;border:1px solid var(--line);background:var(--surface);border-radius:4px}
+.task-status-paused{color:#b0711a!important}.task-status-paused .statusin{border-color:#bc8b3b;background:var(--surface2)}.task-status-done{color:var(--green)}
+.chead .p{font-size:11px;text-align:center}.lab .p{flex-shrink:0}.lab .t,.chead .t{min-width:100px}.statusin:focus{outline:2px solid #7da8d3;outline-offset:1px}
+@media(max-width:760px){.lab .task-status,.chead .task-status{width:110px;flex-basis:110px}}
