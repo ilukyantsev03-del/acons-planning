@@ -142,7 +142,10 @@ function drawLinks(document){const root=document.getElementById('printRoot');if(
  const layer=document.createElement('div');layer.className='report-arrows';Object.assign(layer.style,{left:(gr.left-wr.left)+'px',width:gr.width+'px',height:wr.height+'px'});layer.innerHTML=`<svg viewBox="0 0 ${gr.width} ${wr.height}" width="100%" height="100%"><defs><marker id="report-arrow-${page.dataset.page}" viewBox="0 0 6 6" refX="6" refY="3" markerWidth="5" markerHeight="5" orient="auto"><path class="arrow-fill" d="M0,0L6,3L0,6z"/></marker></defs>${paths}</svg>`;wrap.appendChild(layer);}}
 function fitPages(document){const root=document.getElementById('printRoot'),pages=[...root.querySelectorAll('.report-page')];if(!pages.length||root.getClientRects&&!root.getClientRects().length)return;
  const fill=root.dataset.fillHeight==='1',fit=root.dataset.fit==='1';
- for(const page of pages){page.classList.toggle('report-fill-height',fill);page.style.setProperty('--report-fit','1');page.style.removeProperty('--report-row-height');for(const tr of page.querySelectorAll('tbody tr'))tr.style.removeProperty('height');const wrap=page.querySelector('.report-calendar-wrap');if(wrap){wrap.style.zoom='1';wrap.style.width='100%';}}
+ for(const page of pages){page.classList.toggle('report-fill-height',fill);page.style.setProperty('--report-fit','1');page.style.removeProperty('--report-row-height');const wrap=page.querySelector('.report-calendar-wrap');if(wrap){
+  for(const tr of wrap.querySelectorAll('tbody tr'))tr.style.removeProperty('height');
+  wrap.style.zoom=page.classList.contains('report-dynamics')?'':'1';wrap.style.width='100%';
+ }}
  const records=pages.map(page=>{const body=page.querySelector('.report-calendar-wrap'),unit=page.offsetWidth/(page.dataset.paper==='A4'?277:400),used=['header','.report-meta','footer','.report-metrics','.report-overall-progress','.cut-volume-table','.report-compact-status','.report-subtitle'].reduce((n,k)=>n+(page.querySelector(k)?.getBoundingClientRect().height||0),0);return {page,body,unit,budget:(page.dataset.paper==='A4'?182:265)*unit-used-13*unit,low:page.classList.contains('report-protect-font')?1:0,high:fill?1.6:1,protect:page.classList.contains('report-protect-font')};}).filter(r=>r.body&&r.unit>0);
  if(fit){for(let i=0;i<7;i++){for(const r of records){if(r.protect)continue;r.mid=(r.low+r.high)/2;r.page.style.setProperty('--report-fit',String(r.mid));}for(const r of records){if(r.protect)continue;if(r.body.getBoundingClientRect().height<=r.budget)r.low=r.mid;else r.high=r.mid;}}}
  const common=fit&&records.length?Math.min(...records.map(r=>r.low)):1;
@@ -158,10 +161,26 @@ function prepare(document,rows,options){if(isCombinedPrint(options))options.comb
 function close(document){document.body.classList.remove('report-preview');document.getElementById('printRoot').replaceChildren();}
 function preview(document,rows,options){
  let pages=prepare(document,rows,options);const root=document.getElementById('printRoot'),hasGantt=(!options.mode||options.mode==='gantt')&&options.compactWorkNames,width=ganttWidth(options)??timelineColumns(options).at(-1)[1];
- root.insertAdjacentHTML('afterbegin',`<div class="report-actions"><b>Предпросмотр · ${options.paper||'A3'} · Листов: ${pages}</b>${hasGantt?`<label class="report-width-control">Ширина Ганта <input id="reportGanttWidth" type="range" min="20" max="65" step="1" value="${width}" aria-label="Ширина Ганта в предпросмотре"><output id="reportGanttWidthValue" for="reportGanttWidth">${width}%</output></label>`:''}${isReadableMockup(options)?`<label class="report-font-control">Шрифт <select id="reportFontSize" aria-label="Размер шрифта печати">${[9,10,11,12].map(n=>`<option value="${n}" ${n===mockupFontSize(options)?'selected':''}>${n} pt</option>`).join('')}</select></label>`:''}<span class="report-preview-info">В диалоге браузера выберите «Сохранить как PDF»</span><button id="reportPrint" class="btn dark">Печать / Сохранить PDF</button><button id="reportClose" class="btn">Закрыть</button></div>`);
+ root.insertAdjacentHTML('afterbegin',`<div class="report-actions"><b>Предпросмотр · ${options.paper||'A3'} · Листов: ${pages}</b>${hasGantt?`<label class="report-width-control">Ширина Ганта <input id="reportGanttWidth" type="range" min="20" max="65" step="1" value="${width}" aria-label="Ширина Ганта в предпросмотре"><output id="reportGanttWidthValue" for="reportGanttWidth">${width}%</output></label>`:''}${isReadableMockup(options)?`<label class="report-font-control">Шрифт <select id="reportFontSize" aria-label="Размер шрифта печати">${[9,10,11,12].map(n=>`<option value="${n}" ${n===mockupFontSize(options)?'selected':''}>${n} pt</option>`).join('')}</select></label>`:''}${options.mode==='dynamics'?`<label class="report-width-control">Масштаб среза <input id="reportCutScale" type="range" min="100" max="150" step="5" value="${rootWindow().GPR_CUTS.cutPrintScale(options)}"><output id="reportCutScaleValue" for="reportCutScale">${rootWindow().GPR_CUTS.cutPrintScale(options)}%</output></label>`:''}<span class="report-preview-info">В диалоге браузера выберите «Сохранить как PDF»</span><button id="reportPrint" class="btn dark">Печать / Сохранить PDF</button><button id="reportClose" class="btn">Закрыть</button></div>`);
  document.body.classList.add('report-preview');root.scrollTop=0;
  const sizeInfo=()=>{if(isReadableMockup(options)&&options.layout!=='fit'){root.querySelector('.report-preview-info').textContent='Шрифт таблицы: '+mockupFontSize(options)+' pt · Читаемый размер сохранён';return;}const sizes=[...root.querySelectorAll('[data-text-scale]')].map(p=>parseInt(p.dataset.textScale));if(sizes.length)root.querySelector('.report-preview-info').textContent='Размер текста: '+Math.min(...sizes)+'% · Сохранить как PDF в диалоге браузера';};
- const slider=document.getElementById('reportGanttWidth'),fontSelect=document.getElementById('reportFontSize');let frame=null;
+ const slider=document.getElementById('reportGanttWidth'),fontSelect=document.getElementById('reportFontSize');
+ const cutScale=document.getElementById('reportCutScale');
+ let frame=null;
+ if(cutScale){
+  const output=document.getElementById('reportCutScaleValue');
+  cutScale.oninput=()=>{output.textContent=cutScale.value+'%';};
+  cutScale.onchange=()=>{
+   Object.assign(options,{cutPrintScale:+cutScale.value,layout:'readable',targetPages:0,fillHeight:false});
+   const actions=root.querySelector('.report-actions');
+   prepare(document,rows,options);
+   root.prepend(actions);
+   pages=rootWindow().GPR_CUTS.repaginate(document,rows,options);
+   actions.querySelector('b').textContent='Предпросмотр · '+(options.paper||'A3')+' · Листов: '+pages;
+   fitPages(document);
+   actions.querySelector('.report-preview-info').textContent='Число листов подбирается по масштабу среза';
+  };
+ }
  const applyWidth=()=>{
   if(fontSelect){options.mockupFontSize=+fontSelect.value;for(const page of root.querySelectorAll('.report-readable-mockup'))page.style.setProperty('--report-readable-font',options.mockupFontSize+'pt');}
   if(slider){options.ganttWidth=+slider.value;const cols=new Map(timelineColumns(options));for(const page of root.querySelectorAll('.report-page[data-start]')){
