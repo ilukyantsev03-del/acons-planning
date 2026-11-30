@@ -290,3 +290,41 @@
 /* Variance is visible in both monochrome text and semantic colour. */
 .report-readable-mockup .report-table td.report-shift.report-late{color:#b42318!important;background:#fff0ee!important;font-weight:700}
 .report-readable-mockup .report-table td.report-shift.report-early{color:#176b3a!important;background:#ecf8ef!important;font-weight:700}
+
+
+/* Combined report: two clear heading levels and one visual anchor per work. */
+.report-combined{font-family:Arial,sans-serif;color:#193047;font-variant-numeric:tabular-nums}
+.report-combined>header{border-bottom:.35mm solid #193b56;padding-bottom:1.5mm;margin-bottom:1mm}
+.report-combined>header h1{font-size:15pt;line-height:1.15;margin:0}
+.report-combined .report-eyebrow{font-size:6.5pt;letter-spacing:.12em}
+.report-combined .report-meta{font-size:7pt;color:#526274;margin:.6mm 0 1mm}
+.report-combined .report-overall-progress{margin:1mm 0 2mm;font-size:9pt}
+.report-combined .report-overall-progress>div{padding:1mm 2mm;border:0;background:#edf3f8}
+.report-combined .report-overall-progress strong{font-size:12pt}
+.report-combined .report-overall-progress>span{font-size:7pt}
+.report-combined .report-table thead th,
+.report-combined.report-readable-mockup .report-table thead th{background:#193b56!important;color:white!important;border-color:#b7c9d8;font-size:8pt!important;padding:1mm .7mm;line-height:1.15}
+.report-combined .report-table thead .report-months span,
+.report-combined .report-table thead .report-day{color:white}
+.report-combined .report-table td{padding:.85mm 1mm;line-height:1.2;border-color:#d1dce6;vertical-align:middle}
+.report-combined.report-readable-mockup .report-table td{padding:.55mm .8mm}
+.report-combined .report-table td.report-grid{padding:0}
+.report-combined .report-table td.report-name .report-task-name,
+.report-combined .report-table td.cut-work>b{font-weight:500;font-size:inherit;color:#193047}
+.report-combined .report-table .report-level-0>td,
+.report-combined .report-table .report-level-0>th,
+.report-combined.report-readable-mockup .report-table .report-level-0>td{background:#bfd4e7!important;border-top:.5mm solid #718da8;color:#15364f;font-weight:700;padding:1.1mm 1mm}
+.report-combined .report-table .report-level-1>td,
+.report-combined .report-table .report-level-1>th,
+.report-combined.report-readable-mockup .report-table .report-level-1>td{background:#e7eff6!important;border-top:.2mm solid #a9bdcf;color:#193047;font-weight:700;padding:.8mm 1mm}
+.report-combined .report-level-0 .report-name b{text-transform:uppercase}
+.report-combined .report-table .cut-work{font-size:var(--cut-font,9pt)}
+.report-combined .report-table .cut-comment{font-size:8pt;color:#526274;line-height:1.25}
+.report-combined .report-table .cut-date-range{text-align:center;white-space:normal;font-size:8pt;font-variant-numeric:tabular-nums}
+.report-combined .report-table .cut-number.bad,
+.report-combined .report-table .report-shift.report-late{background:#fff0ee!important;color:#b42318!important;font-weight:700}
+.report-combined .report-table .cut-number.good,
+.report-combined .report-table .report-shift.report-early{background:#edf8f0!important;color:#176b3a!important;font-weight:700}
+.report-combined .report-table .cut-status{font-size:8pt;background:none;padding:0;border:0}
+.report-combined .cut-status>i{display:none}
+.report-combined footer{font-size:6.5pt;line-height:1.2;margin-top:1.5mm}
