@@ -71,3 +71,18 @@ body.cut-view-active .cut-controls [data-cut=notice]{margin:0;padding:8px 10px;b
 @media(max-width:800px){.cut-clean{font-size:12px}.cut-clean td{padding:6px}.cut-clean .cut-status{font-size:11px}}
 
 .cut-edit-dialog label[hidden]{display:none}
+
+.cut-volume-panel{width:100%;padding:10px 12px;background:var(--surface2);border:1px solid var(--line);border-radius:6px}
+.cut-volume-panel>label{margin-bottom:8px}
+.cut-volume-panel select{max-width:min(70vw,36rem)}
+.cut-volume-panel form{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:8px}
+.cut-volume-panel input{width:8rem;padding:5px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--ink)}
+.cut-volume-panel .cut-volume-note,.cut-volume-panel [data-volume-status]{margin-top:6px}
+.cut-volume-panel [data-volume-status]:empty{display:none}
+.cut-volume-table{border-collapse:collapse;width:min(100%,42rem);color:inherit}
+.cut-volume-table th,.cut-volume-table td{padding:.3em .55em;border:1px solid var(--line,#b7c9d8);text-align:right}
+.cut-volume-table th:first-child{text-align:left}
+.cut-volume-table thead th{font-weight:600}
+.report-page .cut-volume-table{width:100%;margin:0 0 2mm;font-size:8pt;border-color:#b7c9d8}
+.report-page .cut-volume-table th,.report-page .cut-volume-table td{border-color:#b7c9d8}
+.report-page .cut-volume-table thead{background:#e7eff6;color:#193047}
