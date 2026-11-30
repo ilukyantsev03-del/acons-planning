@@ -5,3 +5,36 @@ test('Historical zero is retained; missing values and changed baselines stay unk
 test('Partial imported observation bypasses history RPC but never claims a saved full state',async()=>{const c=Object.create(C.Controller.prototype);Object.assign(c,{finishObservations:obs,historyStart:'2026-11-30',o:{id:()=> 'test'},cache:new Map});const result=await c.state('2026-11-24');assert.equal(result.available,false);assert.equal(result.observationOnly,true);assert.equal(result.state,undefined);assert.equal(result.finishObservation.values.a.value,-5);assert.equal((await c.state('2026-11-25')).available,false);});
 test('Other schedules retain the existing sign and full-state comparison',()=>{const t=C.applyFinishObservation([{...row,was:4}],undefined)[0];assert.equal(t.now,9);assert.equal(t.was,4);assert.equal(t.change,5);assert.equal(C.deviationClass(t,'now'),'bad');});
 test('Screen and print headings distinguish current deviation from the imported date',()=>{const cols=C.cutColumns({deviationConvention:'plan-minus-finish',firstDate:'2026-11-24',secondDate:'2026-11-30'});assert.equal(cols.find(c=>c.key==='now').label,'Отклонение окончания');assert.equal(cols.find(c=>c.key==='was').label,'Отклонение на 24.11.26');const [t]=C.applyFinishObservation([row],obs,'plan-minus-finish'),html=C.reportHtml([{rows:[t]}],{paper:'A3',firstDate:'2026-11-24',secondDate:'2026-11-30',deviationConvention:'plan-minus-finish',finishObservationDay:'2026-11-24'});assert(html.includes('Отклонение окончания'));assert(html.includes('Отклонение на 24.11.26'));assert(html.includes('-5 дн.'));assert(html.includes('без исторических дат'));});
+
+test('A dated deviation correction preserves the Excel value and applies only to its baseline',()=>{
+ const correction={taskId:'a',day:obs.day,baselineId:'baseline-source',baselineFinish:'2026-12-01',deviation:0,reason:'Проверено по исходнику'};
+ const apply=(edits,base='baseline-source')=>C.applyFinishObservation([row],obs,'plan-minus-finish',edits,base)[0];
+ const adjusted=apply([correction]);
+ assert.equal(adjusted.was,0);
+ assert.equal(adjusted.now,-9);
+ assert.equal(adjusted.change,9);
+ assert.equal(adjusted.finishObservation.original,-5);
+ assert.match(C.cutCell(adjusted,'was',{showCorrectionNotes:true}),/Проверено по исходнику/);
+ assert.equal(apply([correction],'other').was,-5);
+ assert.equal(apply([correction,{...correction,revoked:true}]).was,-5);
+ assert.equal(obs.values.a.value,-5);
+ assert.equal(C.applyFinishObservation([{...row,base:{finish:'2026-12-02'}}],obs,'plan-minus-finish',[correction],'baseline-source')[0].was,null);
+});
+
+test('Baseline date edits preserve unrelated rows, links and historic observations',()=>{
+ const task={id:'a',start:'2026-12-12',finish:'2026-12-15',preds:[]};
+ const saved={id:'a',start:'2026-11-21',finish:'2026-12-01',preds:[{id:'old'}]},other={id:'b'};
+ const archived={state:{tasks:[saved,other]},finishObservations:obs};
+ const next=C.updateBaselineDates(archived,task,'2026-11-22','2026-12-03');
+ assert.equal(next.state.tasks[0].finish,'2026-12-03');
+ assert.deepEqual(next.state.tasks[0].preds,saved.preds);
+ assert.equal(next.state.tasks[1],other);
+ assert.equal(next.finishObservations,obs);
+ assert.equal(task.finish,'2026-12-15');
+ assert.equal(next.taskBaselineUpdates[0].before,saved);
+ const facade={items:{a:['2026-11-21','2026-12-01']},links:{a:[{id:'old'}]}};
+ const flat=C.updateBaselineDates(facade,task,'2026-11-22','2026-12-03');
+ assert.deepEqual(flat.items.a,['2026-11-22','2026-12-03']);
+ assert.equal(flat.links,facade.links);
+ assert.throws(()=>C.updateBaselineDates(archived,task,'2026-12-06','2026-12-03'),/базовые даты/);
+});

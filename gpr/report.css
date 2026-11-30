@@ -334,3 +334,5 @@
 .report-combined .report-meta{padding:.5mm 0}
 .report-combined.report-readable-mockup.report-mockup .report-table thead .report-current-heading,
 .report-combined.report-readable-mockup.report-mockup .report-table thead .report-base-heading{background:#193b56!important;color:white!important}
+
+.report-table td.report-contractor{white-space:normal;overflow-wrap:anywhere}

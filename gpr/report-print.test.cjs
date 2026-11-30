@@ -34,3 +34,16 @@ test('Mockup row numbers and optional bar percentages do not depend on relations
 test('First section appearances on later sheets are not continuations in fitted layout',()=>{const rows=[{id:'twin',summary:true,name:'Номер TWIN'},...Array.from({length:3},(_,i)=>({...work('tw'+i,i),parent:'twin'})),{id:'exe',summary:true,name:'Номер EXECUTIVE'},...Array.from({length:3},(_,i)=>({...work('ex'+i,i+10),parent:'exe'}))],p=R.plan(rows,'2026-11-01','2026-12-31','A3',61,'gantt',2,{...trial,layout:'fit'});assert.equal(p.length,2);assert.equal(p[1].rows.find(t=>t.id==='exe').continued,false);});
 test('Only a section with works on an earlier sheet is marked continued; each time interval starts fresh',()=>{const group={id:'g',summary:true,name:'Коридор'},a={...work('a',1),parent:'g'},b={...work('b',2),parent:'g'},pages=[{start:1,end:2,rows:[group,a]},{start:1,end:2,rows:[group,b]},{start:3,end:4,rows:[group,a]}],before=JSON.stringify(pages),fixed=R.markContinuations(pages);assert.deepEqual(fixed.map(p=>p.rows[0].continued),[false,true,false]);assert.equal(JSON.stringify(pages),before);});
 
+
+test('Contractor has an optional column in each shared schedule print mode',()=>{
+ require('./cuts');
+ const report=require('./report'),rows=[{id:'a',name:'Кладка',contractor:'КСБ & Co',start:'2026-11-24',finish:'2026-11-30'}];
+ for(const mode of ['gantt','facts','cut','dynamics']){
+  const o={mode,layout:'readable',paper:'A3',compactWorkNames:true,title:'Проверка',firstDate:'2026-11-24',secondDate:'2026-11-30',start:'2026-11-24',end:'2026-11-30'};
+  const options=enabled=>({...o,showContractor:enabled,cutColumns:{contractor:enabled}});
+  const pages=report.plan(rows,o.start,o.end,o.paper,7,mode,0,o);
+  assert.match(report.html(pages,options(true)),/>Подрядчик</);
+  assert.match(report.html(pages,options(true)),/>КСБ &amp; Co</);
+  assert.doesNotMatch(report.html(pages,options(false)),/>Подрядчик<|КСБ &amp; Co/);
+ }
+});

@@ -69,3 +69,5 @@ body.cut-view-active .cut-controls [data-cut=notice]{margin:0;padding:8px 10px;b
 .cut-print-bulk{display:flex;gap:6px;margin-top:8px}
 .cut-print-drawer .cut-print-works>input{margin-top:12px}
 @media(max-width:800px){.cut-clean{font-size:12px}.cut-clean td{padding:6px}.cut-clean .cut-status{font-size:11px}}
+
+.cut-edit-dialog label[hidden]{display:none}

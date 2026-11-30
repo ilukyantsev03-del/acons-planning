@@ -19,3 +19,17 @@ test('parking includes missing readiness as zero in group averages',()=>{const d
 
 test('dated quantities exclude future days until the reporting date and roll up consistently',()=>{const t={id:'daily',vol:10,open:1,percent:0,progressMode:'volume',facts:{'2026-11-16':2,'2026-11-18':4}};assert.equal(C.progress(t,'2026-11-17'),30);assert.equal(C.progress(t,'2026-11-18'),70);t.factProgressOpening={from:'2026-11-18',percent:45};assert.equal(C.progress(t,'2026-11-17'),45);assert.equal(C.progress(t,'2026-11-18'),70);});
 
+
+test('Removing the last predecessor keeps the manually chosen start and recalculates successors',()=>{
+ const link=id=>[{id,type:'ОН',lag:0}];
+ const a=task('a','2026-11-16T08:00:00'),b=task('b','2026-11-17T08:00:00',1,link('a'));
+ b.constraintType='START_NO_EARLIER_THAN';
+ b.constraintDate=b.start;
+ const c=task('c','2026-11-18T08:00:00',1,link('b')),before={tasks:[a,b,c],settings};
+ const edited={...b,...task('b','2026-11-20T08:00:00')},after={settings,tasks:[a,edited,{...c}]};
+ C.cascade(before,after,'b',true);
+ assert.deepEqual(edited.preds,[]);
+ assert.equal(edited.start,'2026-11-20T08:00:00');
+ assert.equal(after.tasks[2].start,edited.finish);
+ assert.deepEqual(after.tasks[2].preds,link('b'));
+});
