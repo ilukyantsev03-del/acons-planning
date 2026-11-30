@@ -19,3 +19,53 @@
 /* Mockup profile has full-width form inputs; checkboxes must retain native size. */
 .cut-edit-dialog input[type=checkbox]{width:auto!important;max-width:none!important;min-width:0!important;flex:0 0 auto!important;display:inline-block!important;margin:0 6px 0 0!important;vertical-align:middle}
 .cut-print-columns{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cut-print-columns label{min-width:0;overflow-wrap:anywhere;align-items:flex-start;text-align:left}
+
+
+/* Shared compact snapshot view. Print selection never edits task data. */
+body.cut-view-active .mock-legend,body.cut-view-active .top .legend,
+body.cut-view-active #zooms,body.cut-view-active #segZoom,body.cut-view-active #bLinks,
+body.cut-view-active #bToday,body.cut-view-active #fCrit,
+body.cut-view-active label:has(#showLinks),body.cut-view-active label:has(#calendarFacts),
+body.cut-view-active label:has(#quantityColumns),body.cut-view-active label:has(#nameWidth),
+body.cut-view-active label:has(#showPlannedRate),body.cut-view-active label:has(#showActualRate){display:none!important}
+body.cut-view-active .cut-controls{gap:8px 12px;margin:8px 0 12px}
+body.cut-view-active .cut-controls input[type=date],body.cut-view-active .cut-controls select{padding:7px}
+body.cut-view-active .cut-controls [data-cut=notice]{margin:0;padding:8px 10px;background:#edf5fc;border-radius:5px;font-size:12px;line-height:1.4}
+.cut-print-hint{padding:5px 8px;border-radius:5px;background:#eaf1f8;color:#274661!important;white-space:nowrap}
+.cut-clean{width:100%;table-layout:fixed;font-size:13px}
+.cut-clean thead th{background:#f0f4f8;padding:10px 7px;border:1px solid #cad5e1;font-weight:600;line-height:1.25;white-space:normal}
+.cut-clean td{border:1px solid #d5dfe9;padding:8px;line-height:1.3}
+.cut-clean .cut-work>b{font-weight:500;line-height:1.3}
+.cut-clean .cut-work small{font-size:11px;color:#65778a;margin-top:3px}
+.cut-clean .cut-summary>th{padding:0;border:1px solid #b3c5d6}
+.cut-clean .cut-summary.cut-level-0>th{background:#23445f;color:white;border-top:2px solid #23445f}
+.cut-clean .cut-summary.cut-level-1>th{background:#e0ebf5;color:#17354d}
+.cut-clean .cut-collapse{display:block;width:100%;padding:8px 10px;text-align:left;color:inherit;font-weight:650}
+.cut-clean .cut-date-range{text-align:center;white-space:normal;font-variant-numeric:tabular-nums}
+.cut-clean .cut-print-select{width:36px;padding:5px;text-align:center}
+.cut-clean .cut-print-select input{width:16px;height:16px;cursor:pointer;accent-color:#23445f}
+.cut-clean .cut-no-print .cut-work>b{color:#6b7c8d}
+.cut-clean .cut-no-print .cut-print-select{background:#e8edf2}
+.cut-clean .cut-no-print .cut-work:after{content:'Не печатать';display:block;font-size:10px;color:#778797;margin-top:3px}
+.cut-clean .cut-work-number{min-width:0!important;font-size:11px;color:#64768a}
+.cut-clean .cut-status{border:0;background:transparent;padding:0;font-size:12px}
+.cut-clean .cut-status i{display:none}
+.cut-print-drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(460px,95vw);height:100dvh;max-height:100dvh;box-sizing:border-box;border-radius:0;border:0;border-left:1px solid #c7d3df;padding:22px;background:#fff;color:#19354d}
+.cut-print-drawer::backdrop{background:#15283d22}
+.cut-print-drawer h2{margin:0 0 10px;font-size:21px}
+.cut-print-drawer form>p{color:#526b80;font-size:12px;line-height:1.4}
+.cut-print-drawer .cut-print-columns{display:block;border:0;border-top:1px solid #d1dce6;margin:18px 0;padding:12px 0 0}
+.cut-print-drawer .cut-print-columns legend{font-size:16px;font-weight:650;padding-right:8px}
+.cut-print-drawer label{display:flex;flex-wrap:nowrap;align-items:flex-start;gap:9px;font-size:13px;line-height:1.35;margin:10px 0}
+.cut-print-drawer input[type=checkbox]{accent-color:#23445f;flex:none;margin-top:2px}
+.cut-print-drawer .cut-print-more{border-top:1px solid #d1dce6;padding:14px 0}
+.cut-print-drawer summary{font-size:15px;font-weight:650;cursor:pointer}
+.cut-print-drawer .cut-print-more>label:has(select),.cut-print-drawer .cut-print-more>label:has(input:not([type=checkbox])){flex-wrap:wrap}
+.cut-print-drawer .cut-print-footer{position:sticky;bottom:-22px;display:flex;gap:10px;justify-content:space-between;padding:14px 0;background:white;border-top:1px solid #d1dce6;z-index:5}
+.cut-print-drawer .cut-print-work-list{max-height:260px;overflow:auto;border:1px solid #d5dfe9;border-radius:5px;padding:0 8px;margin-top:8px}
+.cut-print-drawer .cut-print-work-list small{display:block;color:#65788a;font-size:11px}
+.cut-print-drawer .cut-print-work-list label{padding:7px 0;margin:0;border-bottom:1px solid #edf1f5}
+.cut-print-drawer .cut-print-work-list label[hidden]{display:none!important}
+.cut-print-bulk{display:flex;gap:6px;margin-top:8px}
+.cut-print-drawer .cut-print-works>input{margin-top:12px}
+@media(max-width:800px){.cut-clean{font-size:12px}.cut-clean td{padding:6px}.cut-clean .cut-status{font-size:11px}}
