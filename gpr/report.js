@@ -9,10 +9,10 @@ function isCombinedPrint(o){return o.profile==='combined-main'||o.combinedPrint=
 function combinedRows(rows,sourceRows=rows){
  const dirs=['Кровля','Кладка','Инж.здания'],result=[];
  for(const direction of dirs){const works=rows.filter(t=>!t.summary&&(t.after||t.before||t).direction===direction);if(!works.length)continue;
-  const dirId='report-direction-'+direction,group=(id,name,parent,items,level)=>{const ref=items[0]?.after||items[0]?.before||items[0],full=sourceRows.filter(t=>{const v=t.after||t.before||t;return !t.summary&&v.direction===direction&&(level===0||['building','block','reservoir'].every(k=>(v[k]||'')===(ref?.[k]||'')));}),ds=k=>items.map(t=>t[k]).filter(Boolean).sort(),m=metrics(full.length?full:items);return {id,name,parent,summary:true,reportLevel:level,direction,start:ds('start')[0],finish:ds('finish').at(-1),baseStart:ds('baseStart')[0],baseFinish:ds('baseFinish').at(-1),progress:m.progress==null?'—':m.progress.toLocaleString('ru-RU',{maximumFractionDigits:1})+'%'};};
+  const dirId='report-direction-'+direction,group=(id,name,parent,items,level)=>{const ref=items[0]?.after||items[0]?.before||items[0],full=sourceRows.filter(t=>{const v=t.after||t.before||t;return !t.summary&&v.direction===direction&&(level===0||['building','block','reservoir','floor'].every(k=>(v[k]||'')===(ref?.[k]||'')));}),ds=k=>items.map(t=>t[k]).filter(Boolean).sort(),m=metrics(full.length?full:items);return {id,name,parent,summary:true,reportLevel:level,direction,start:ds('start')[0],finish:ds('finish').at(-1),baseStart:ds('baseStart')[0],baseFinish:ds('baseFinish').at(-1),progress:m.progress==null?'—':m.progress.toLocaleString('ru-RU',{maximumFractionDigits:1})+'%'};};
   result.push(group(dirId,direction==='Кладка'?'Оставшаяся кладка':direction,null,works,0));
-  const groups=new Map;for(const t of works){const v=t.after||t.before||t,loc=[v.building,v.block?(String(v.block).startsWith('Блок')?v.block:'Блок '+v.block):'',v.reservoir].filter(Boolean).join(' · ')||'Работы';if(!groups.has(loc))groups.set(loc,[]);groups.get(loc).push(t);}
-  for(const [loc,items] of groups){const id=dirId+'-'+loc;result.push(group(id,loc,dirId,items,1));for(const t of items){const v=t.after||t.before||t;result.push({...t,parent:id,context:[v.part,v.floor&&v.floor!=='Кровля'?(v.floor==='-1'?'Подвал':/^\d+$/.test(v.floor)?'Этаж '+v.floor:v.floor):''].filter(Boolean).join(' · '),direction,reportLevel:2});}}
+  const groups=new Map;for(const t of works){const v=t.after||t.before||t,loc=[v.building,v.block?(String(v.block).startsWith('Блок')?v.block:'Блок '+v.block):'',v.reservoir,v.floor&&v.floor!=='Кровля'?(v.floor==='-1'?'Подвал':/^\d+$/.test(v.floor)?'Этаж '+v.floor:v.floor):''].filter(Boolean).join(' · ')||'Работы';if(!groups.has(loc))groups.set(loc,[]);groups.get(loc).push(t);}
+  for(const [loc,items] of groups){const id=dirId+'-'+loc;result.push(group(id,loc,dirId,items,1));for(const t of items){const v=t.after||t.before||t;result.push({...t,parent:id,context:v.part||'',direction,reportLevel:2});}}
  }
  return result;
 }
@@ -35,7 +35,7 @@ function readableMockupPlan(rows,start,end,paper,span,o){
  if(chunk.some(t=>!t.summary))chunks.push(chunk);
  const split=rows.findIndex(t=>t.summary&&mockupPart(t,by)==='rooms'),total=xs=>xs.reduce((n,t)=>n+height(t),0);
  if(!o.sectionBreaks&&split>0&&rows.slice(split).some(t=>!t.summary)&&total(rows.slice(0,split))<=budget&&total(rows.slice(split))<=budget)chunks=[rows.slice(0,split),rows.slice(split)];
- const days=span||Math.round((b-a)/DAY)+1,pages=[];for(let d=a;d<=b;d+=days*DAY)for(const rs of chunks){const parts=new Set(rs.filter(t=>!t.summary).map(t=>mockupPart(t,by))),subtitle=parts.size>1?'Поставки, общие работы и номера':parts.has('rooms')?'Номера и коридор':'Поставки, мебель и фасадные работы';pages.push({start:d,end:Math.min(b,d+(days-1)*DAY),rows:rs,subtitle});}return markContinuations(pages);
+ const days=span||Math.round((b-a)/DAY)+1,pages=[];for(let d=a;d<=b;d+=days*DAY)for(const rs of chunks){const parts=new Set(rs.filter(t=>!t.summary).map(t=>mockupPart(t,by))),subtitle=parts.size>1?'Поставки, общие работы и номера':parts.has('rooms')?'Номера и коридор':'Поставки, мебель и фасадные работы';pages.push({start:d,end:Math.min(b,d+(days-1)*DAY),rows:rs,subtitle:isCombinedPrint(o)?'':subtitle});}return markContinuations(pages);
 }
 function repaginateMockup(document,rows,o){
  const root=document.getElementById('printRoot');if(!isReadableMockup(o)||o.layout==='fit')return root.querySelectorAll('.report-page').length;

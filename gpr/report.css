@@ -328,3 +328,9 @@
 .report-combined .report-table .cut-status{font-size:8pt;background:none;padding:0;border:0}
 .report-combined .cut-status>i{display:none}
 .report-combined footer{font-size:6.5pt;line-height:1.2;margin-top:1.5mm}
+.report-combined.report-compact-cut .cut-dynamics td{padding:.4mm .9mm;line-height:1.12}
+.report-combined.report-compact-cut .cut-dynamics .report-group th{padding:.45mm 1mm;line-height:1.12}
+.report-combined.report-compact-cut .cut-dynamics .cut-work small{font-size:7pt!important;color:#526274;margin:.25mm 0 0}
+.report-combined .report-meta{padding:.5mm 0}
+.report-combined.report-readable-mockup.report-mockup .report-table thead .report-current-heading,
+.report-combined.report-readable-mockup.report-mockup .report-table thead .report-base-heading{background:#193b56!important;color:white!important}
