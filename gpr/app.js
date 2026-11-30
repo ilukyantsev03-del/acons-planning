@@ -831,7 +831,7 @@ function facadeCutRows(data,onlyVisible=false,complete=false){
  const rows=[];for(const g of groups(onlyVisible?filtered(false,S,complete):Object.values(tasks))){const groupId=g.label===null?null:'cut-group-'+ui.group+'-'+(ui.group==='stage'?(stages[g.key]?.order??g.key):g.key);if(groupId)rows.push({id:groupId,name:g.label,parent:null,summary:true,start:g.s==null?null:isoOf(g.s),finish:g.f==null?null:isoOf(g.f),order:rows.length,depth:0});for(const t of g.items){const r=S[t.id];rows.push({...t,id:t.id,parent:groupId,summary:false,order:rows.length,depth:groupId?1:0,context:[stages[t.stage]?.short,t.section,t.contractor].filter(Boolean).join(' · '),start:startOf(t,r)==null?null:isoOf(startOf(t,r)),finish:finishOf(t,r)==null?null:isoOf(finishOf(t,r))});}}return rows;
  }finally{tasks=saved.tasks;stages=saved.stages;compute();}
 }
-const cuts=new window.GPR_CUTS.Controller({client,id:()=>store.scheduleId,normalize:d=>facadeCutRows(d),visible:d=>facadeCutRows(d,true),metricRows:d=>facadeCutRows(d,true,true),canEdit:()=>canWrite&&!store.writing,host:$('gwrap'),mount:$('facadeViews'),title:()=>W.title(settings.title),baseId:()=> 'baseline',blocked:()=>{if(dirty){toast('Сначала сохраните или закройте карточку.');return true;}return false;}});
+const cuts=new window.GPR_CUTS.Controller({client,id:()=>store.scheduleId,normalize:d=>facadeCutRows(d),visible:d=>facadeCutRows(d,true),metricRows:d=>facadeCutRows(d,true,true),canEdit:()=>canWrite&&!store.writing,openTask:id=>openDrawer(id),host:$('gwrap'),mount:$('facadeViews'),title:()=>W.title(settings.title),baseId:()=> 'baseline',blocked:()=>{if(dirty){toast('Сначала сохраните или закройте карточку.');return true;}return false;}});
 $('facadeViews').querySelector('[data-view="cut"]').textContent='Срез / динамика';
 for(const id of ['cutDate','refreshCut']){const el=$(id);(el.closest('label')||el).hidden=true;}
 
@@ -892,6 +892,7 @@ window.GPR_EDITOR={rateUnit,resourceFactor,rateCalc,rateFact,durFromRate,compute
 refreshAuth();
 
 })();
+
 
 
 

@@ -178,7 +178,7 @@ function estimatePrint(){try{const rows=printRows(),o=printOptions(),pages=windo
 function printTable(){return window.GPR_REPORT.prepare(document,printRows(),printOptions());}
 W.mount(document.querySelector('.mock-top'),render);W.printControls();
 function mockCutRows(data,visible=false,complete=false){const saved=shown,savedCollapsed=collapsed;try{shown=data;if(visible)collapsed=new Set;C.rollup(shown,today);const ordered=visible?treeRows(false,false,complete):data.tasks.map(t=>({t,depth:0}));return ordered.map(({t,depth},i)=>({...t,start:t.start?C.date(t.start):null,finish:t.finish?C.date(t.finish):null,depth,order:i,context:locationLabel(t)}));}finally{shown=saved;collapsed=savedCollapsed;}}
-const cuts=new window.GPR_CUTS.Controller({client,id:()=>sid,normalize:d=>mockCutRows(d),visible:d=>mockCutRows(d,true),metricRows:d=>mockCutRows(d,true,true),canEdit:()=>owner&&!busy,host:$('workspace'),mount:$('views').parentElement,title:()=>W.title(live?.settings.title||'График работ'),baseId:()=>$('baselineSelect').value,blocked:()=>{if(dirty){error(Error('Сначала сохраните или закройте карточку.'));return true;}return false;}});
+const cuts=new window.GPR_CUTS.Controller({client,id:()=>sid,normalize:d=>mockCutRows(d),visible:d=>mockCutRows(d,true),metricRows:d=>mockCutRows(d,true,true),canEdit:()=>owner&&!busy,openTask:id=>openEditor(id),host:$('workspace'),mount:$('views').parentElement,title:()=>W.title(live?.settings.title||'График работ'),baseId:()=>$('baselineSelect').value,blocked:()=>{if(dirty){error(Error('Сначала сохраните или закройте карточку.'));return true;}return false;}});
 for(const id of ['reportDate','compareDate','compare','baselineSelect']){const el=$(id);(el.closest('label')||el).hidden=true;}
 
 $('print').onclick=()=>{if(isParking()&&view==='parkingVolumes'){window.GPR_PARKING_VOLUMES.print({tasks:treeRows(true,false,true).map(r=>r.t),asOf:W.asOf(),progress:t=>C.progress(t)});return;}if(cuts.active){cuts.print();return;}if(!shown)return;W.configurePrint({mode:W.facts()?'facts':view==='compare'?'cut':'gantt',context:isFinishing()||isParking(),quantityAvailable:shown.tasks.some(t=>t.vol>0),sectionBreaks:!isFinishing(),profile:sid});$('printStart').value=$('rangeStart').value;$('printEnd').value=$('rangeEnd').value;$('printRangeControls').hidden=view==='compare';$('printScaleLabel').hidden=view==='compare';estimatePrint();$('printDialog').showModal();};$('printDialog').addEventListener('change',estimatePrint);
@@ -208,6 +208,7 @@ window.GPR_MOCKUP={load,printTable,getData:()=>C.copy(live),getShown:()=>shown&&
 if(isPrivate()){document.body.classList.add('private-locked');$('authForm').querySelector('p').textContent='График закрыт на время интеграции и тестирования. Вход доступен владельцу.';$('title').textContent=privateTitles[sid];document.title=privateTitles[sid]+' · ГПР';}
 try{await load();}catch(e){error(e);$('accessStatus').textContent=isPrivate()?'Закрытый график · требуется вход':'Не удалось подключиться';if(isPrivate())$('workspace').innerHTML='<div class="m-empty">График доступен владельцу после входа. Используйте кнопку «Войти для редактирования».</div>';}
 })();
+
 
 
 
