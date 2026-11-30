@@ -66,8 +66,10 @@ function metrics(automatic,manual={}){
 }
 const fmt=value=>value==null?'—':value.toLocaleString('ru-RU',{maximumFractionDigits:2});
 function table(model){
+ const percent=model.percent==null?null:Math.round(model.percent);
+ const level=percent==null?'':percent<=70?'low':percent<=95?'medium':'high';
  const value=(n,unit)=>n==null?'—':esc(fmt(n)+(unit?' '+unit:''));
- return `<table class="cut-volume-table" aria-label="Объёмы за период"><thead><tr><th scope="col">Работы</th><th scope="col">План</th><th scope="col">Факт</th><th scope="col">% выполнения</th></tr></thead><tbody><tr><th scope="row">${esc(model.label)}</th><td>${value(model.plan,model.unit)}</td><td>${value(model.fact,model.unit)}</td><td>${model.percent==null?'—':Math.round(model.percent).toLocaleString('ru-RU')+'%'}</td></tr></tbody></table>`;
+ return `<table class="cut-volume-table" aria-label="Объёмы за период"><thead><tr><th scope="col">Работы</th><th scope="col">План</th><th scope="col">Факт</th><th scope="col">% выполнения</th></tr></thead><tbody><tr><th scope="row">${esc(model.label)}</th><td>${value(model.plan,model.unit)}</td><td>${value(model.fact,model.unit)}</td><td${level?` class="cut-volume-percent-${level}"`:''}>${percent==null?'—':percent.toLocaleString('ru-RU')+'%'}</td></tr></tbody></table>`;
 }
 async function recordId(key){
  const bytes=await root.crypto.subtle.digest('SHA-256',new TextEncoder().encode(key));

@@ -109,4 +109,15 @@ body.cut-view-active .cut-controls [data-cut=notice]{margin:0;padding:8px 10px;b
   font-weight:700;
 }
 
+.cut-volume-table tbody td:last-child[class^="cut-volume-percent-"]{
+  background:var(--cut-percent-background);
+  color:var(--cut-percent-color);
+  font-weight:700;
+  -webkit-print-color-adjust:exact;
+  print-color-adjust:exact;
+}
+.cut-volume-percent-low{--cut-percent-background:#fde5e3;--cut-percent-color:#992524}
+.cut-volume-percent-medium{--cut-percent-background:#fff2c2;--cut-percent-color:#704b00}
+.cut-volume-percent-high{--cut-percent-background:#dff3e5;--cut-percent-color:#175c35}
+
 .report-dynamics > *{zoom:var(--cut-print-scale,1)}

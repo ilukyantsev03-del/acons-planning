@@ -49,3 +49,11 @@ test('Volume metrics print only on pages with selected works',()=>{
  assert.match(html,/>23%</);
  assert.doesNotMatch(R.html([page(task)],{...options,volumeMetrics:null}),/cut-volume-table/);
 });
+
+test('Execution colors follow the displayed rounded percentage, with a neutral empty cell',()=>{
+ const html=percent=>V.table({label:'Кладка',percent});
+ for(const [percent,display,level] of [[0,0,'low'],[70.4,70,'low'],[70.5,71,'medium'],[95.4,95,'medium'],[95.5,96,'high'],[110,110,'high']]){
+  assert.match(html(percent),new RegExp(`class="cut-volume-percent-${level}">${display}%<`));
+ }
+ assert.doesNotMatch(html(null),/cut-volume-percent-/);
+});
