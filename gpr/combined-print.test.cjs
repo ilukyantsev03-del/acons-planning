@@ -8,3 +8,19 @@ test('Grouping removes old deep headers, preserves reservoir and keeps part as c
 test('Monthly strips, long comments and measured repagination retain engineering boundary and all works once per period',()=>{const src=Array.from({length:70},(_,i)=>work(String(i),i<20?'Кровля':i<30?'Кладка':'Инж.здания','РЧВ',{reservoir:i<50?'Верхний резервуар':'Нижний резервуар'}));for(const mode of ['gantt','dynamics']){const ps=R.plan(src,opts.start,opts.end,'A3',mode==='gantt'?28:61,mode,0,{...opts,mode,mockupBodyBudgetMM:60,cutBodyBudgetMM:60});assert(ps.length>2);for(const start of new Set(ps.map(p=>p.start))){const works=ps.filter(p=>p.start===start).flatMap(p=>p.rows.filter(t=>!t.summary));assert.equal(new Set(works.map(t=>t.id)).size,70);assert.equal(works.length,70);}assert(ps.every(p=>!(p.rows.some(t=>t.direction==='Инж.здания')&&p.rows.some(t=>t.direction!=='Инж.здания'))));}});
 test('Pair dates are optional; choosing only finish keeps finish column and imported deviations remain days',()=>{const columns=C.cutColumns({...opts,cutColumns:{...opts.cutColumns,start:false,baseStart:false}});assert(columns.some(c=>c.key==='finish'));assert(!columns.some(c=>c.key==='currentDates'));const cell=C.cutCell({...rows[0],after:rows[0],now:-10,was:-12,deviationConvention:'plan-minus-finish'},'was',opts);assert(cell.includes('-12 дн.'));assert(cell.includes('bad'));});
 test('Readiness belongs to report batch, not to arbitrary page or entire combined graph',()=>{const o={...opts,combinedMetricRows:[{...rows[0],progress:'100%'},{...rows[2],progress:'0%'}]};assert.equal(R.combinedPageOptions({combinedSplit:true,combinedEngineering:false,combinedTitle:'Кровля'},o).metrics.progress,100);assert.equal(R.combinedPageOptions({combinedSplit:true,combinedEngineering:true,combinedTitle:'Инж.здания'},o).metrics.progress,0);});
+test('Printed reservoir details move into the comment column and preserve existing comments',()=>{
+ const source={
+  ...rows[2],name:'Устройство монолитных подпорных стен',
+  part:'Ростверк',comment:'Уточнить срок',status:'in_progress'
+ };
+ const options={...opts,mode:'dynamics',cutColumns:{section:false,comment:true}};
+ const pages=R.plan([source],options.start,options.end,'A3',61,'dynamics',0,options);
+ const html=R.html(pages,options);
+ assert.match(html,/>Работа<.*>Комментарий<.*>Статус</);
+ assert.match(html,/<b>Устройство монолитных подпорных стен<\/b><\/td><td[^>]+comment">Ростверк · Уточнить срок<\/td>/);
+ assert.match(html,/РЧВ · Верхний резервуар/);
+ assert.match(html,/>В работе<\/span>/);
+ const withoutComment=R.html(pages,{...options,cutColumns:{section:false,comment:false}});
+ assert.doesNotMatch(withoutComment,/>Комментарий</);
+ assert.match(withoutComment,/<small>Ростверк<\/small>/);
+});
