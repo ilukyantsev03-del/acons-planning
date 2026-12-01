@@ -24,3 +24,20 @@ test('Parking can select multiple work types and print one labeled section per t
  assert(!sheets.some(s=>s.querySelector('.pa-kind-heading').textContent.includes('Сваи')));
  delete P.state.kinds;
 });
+
+test('Daily planning offers longer ranges and prints all 45 days, including the final partial sheet',()=>{
+ const {document}=parseHTML('<html><head></head><body><main></main><div id="printRoot"></div></body></html>');
+ global.document=document;
+ const host=document.querySelector('main'),ctx={tasks:fixtures,asOf:'2026-11-27',canEdit:false};
+ Object.assign(P.state,{panel:'daily',kind:'anchors',kinds:undefined,day:'2026-11-27',span:28});
+ P.render(host,ctx);
+ const period=host.querySelector('#paSpan');
+ assert.deepEqual([...period.querySelectorAll('option')].map(e=>Number(e.value)),[14,28,35,40,45]);
+ period.onchange({target:{value:'45'}});
+ assert.equal(P.dailyData(fixtures,ctx).days.length,45);
+ assert.match(host.querySelector('.pa-kind-heading').textContent,/27\.11\.26 — 10\.01\.27/);
+ P.print(ctx);
+ const sheets=[...document.querySelectorAll('.parking-report')];
+ assert.equal(sheets.length,4);
+ assert.match(sheets.at(-1).querySelector('.pa-kind-heading').textContent,/08\.01\.27 — 10\.01\.27/);
+});
