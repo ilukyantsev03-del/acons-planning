@@ -58,15 +58,96 @@ function render(host,ctx){if(!state.day)state.day=ctx.asOf;const model=analyze(c
   picker.querySelector('[data-pa-clear]').onclick=()=>{boxes.forEach(b=>b.checked=false);change();};
   drawDaily();
  }
- host.querySelectorAll('[data-pa-panel]').forEach(b=>b.onclick=()=>{state.panel=b.dataset.paPanel;redraw();});host.querySelectorAll('[data-pa-work]').forEach(b=>b.onclick=()=>ctx.openTask?.(b.dataset.paWork));host.querySelector('#paPrint').onclick=()=>print(ctx);for(const [id,key]of [['paFoundationRate','foundationRate'],['paAboveRate','aboveRate']]){const el=host.querySelector('#'+id);if(el)el.onchange=()=>{if(!Number.isFinite(+el.value)||+el.value<=0){el.value=state[key];return;}state[key]=+el.value;redraw();};}if(picker){host.querySelector('#paDay').onchange=e=>{if(Number.isFinite(time(e.target.value))){state.day=e.target.value;redraw();}};host.querySelector('#paSpan').onchange=e=>{state.span=+e.target.value;redraw();};host.querySelector('#paRemaining').onchange=e=>{state.remaining=e.target.checked;redraw();};for(const [id,sign]of [['paPrev',-1],['paNext',1]])host.querySelector('#'+id).onclick=()=>{state.day=stamp(time(state.day)+sign*state.span*DAY);redraw();};}}
-function print(ctx){const doc=root.document,model=analyze(ctx.tasks,{...state,remaining:false,asOf:ctx.asOf,progress:ctx.progress}),daily=dailyData(ctx.tasks,ctx),chunks=[];if(state.panel==='summary')chunks.push(intervalHtml(model)+monthlyHtml(model)+monthlyHtml(model,true));else for(const group of dailyGroups(daily)){
- for(let d=0;d<group.days.length;d+=14){
-  const days=group.days.slice(d,d+14);
-  for(let i=0;i<group.entries.length;i+=8){
-   const entries=group.entries.slice(i,i+8),table=dailyHtml({...group,days,entries},ctx,false);
-   chunks.push(dailyHeading(group,days)+table);
+ host.querySelectorAll('[data-pa-panel]').forEach(b=>b.onclick=()=>{state.panel=b.dataset.paPanel;redraw();});host.querySelectorAll('[data-pa-work]').forEach(b=>b.onclick=()=>ctx.openTask?.(b.dataset.paWork));host.querySelector('#paPrint').onclick=()=>openPrint(ctx);for(const [id,key]of [['paFoundationRate','foundationRate'],['paAboveRate','aboveRate']]){const el=host.querySelector('#'+id);if(el)el.onchange=()=>{if(!Number.isFinite(+el.value)||+el.value<=0){el.value=state[key];return;}state[key]=+el.value;redraw();};}if(picker){host.querySelector('#paDay').onchange=e=>{if(Number.isFinite(time(e.target.value))){state.day=e.target.value;redraw();}};host.querySelector('#paSpan').onchange=e=>{state.span=+e.target.value;redraw();};host.querySelector('#paRemaining').onchange=e=>{state.remaining=e.target.checked;redraw();};for(const [id,sign]of [['paPrev',-1],['paNext',1]])host.querySelector('#'+id).onclick=()=>{state.day=stamp(time(state.day)+sign*state.span*DAY);redraw();};}}
+let dailyPrintSettings={paper:'A3',orientation:'landscape',days:14};
+
+function sheetLayout(settings){
+ const paper=settings.paper==='A4'?'A4':'A3';
+ const orientation=settings.orientation==='portrait'?'portrait':'landscape';
+ const landscape=orientation==='landscape';
+ const days=landscape?(paper==='A3'?[7,10,14]:[7,10]):[5,7];
+ return {
+  paper,orientation,days,
+  width:landscape?(paper==='A3'?400:277):(paper==='A3'?277:190),
+  rows:landscape&&paper==='A4'?6:8
+ };
+}
+
+function openPrint(ctx){
+ if(state.panel!=='daily'){print(ctx);return;}
+ const doc=root.document;
+ if(doc.querySelector('.parking-print-settings'))return;
+ const dialog=doc.createElement('dialog');
+ dialog.className='cut-edit-dialog parking-print-settings';
+ dialog.innerHTML=`<form>
+  <h2>Параметры листа</h2>
+  <label>Формат <select name="paper"><option>A3</option><option>A4</option></select></label>
+  <label>Ориентация <select name="orientation"><option value="landscape">Альбомная</option><option value="portrait">Книжная</option></select></label>
+  <label>Дней на листе <select name="days"></select></label>
+  <div class="parking-print-buttons"><button type="button" class="btn" data-cancel>Отмена</button>
+   <button type="submit" class="btn dark">Предпросмотр печати</button></div>
+ </form>`;
+ doc.body.append(dialog);
+ const form=dialog.querySelector('form'),paper=form.querySelector('[name="paper"]'),
+  orientation=form.querySelector('[name="orientation"]'),days=form.querySelector('[name="days"]');
+ paper.value=dailyPrintSettings.paper;
+ orientation.value=dailyPrintSettings.orientation;
+ const syncDays=(preferred)=>{
+  const choices=sheetLayout({paper:paper.value,orientation:orientation.value}).days;
+  days.innerHTML=choices.map(n=>`<option value="${n}">${n}</option>`).join('');
+  days.value=choices.includes(preferred)?preferred:choices.at(-1);
+ };
+ syncDays(dailyPrintSettings.days);
+ paper.onchange=orientation.onchange=()=>syncDays(Number(days.value));
+ const close=()=>{dialog.close();dialog.remove();};
+ dialog.querySelector('[data-cancel]').onclick=close;
+ dialog.addEventListener('cancel',()=>dialog.remove());
+ form.onsubmit=e=>{
+  e.preventDefault();
+  dailyPrintSettings={paper:paper.value,orientation:orientation.value,days:Number(days.value)};
+  close();
+  print(ctx,dailyPrintSettings);
+ };
+ dialog.showModal();
+}
+
+function print(ctx,settings=dailyPrintSettings){
+ const doc=root.document,summary=state.panel==='summary',layout=sheetLayout(summary?{}:settings),chunks=[];
+ const daysPerSheet=layout.days.includes(settings.days)?settings.days:layout.days.at(-1);
+ if(summary){
+  const model=analyze(ctx.tasks,{...state,remaining:false,asOf:ctx.asOf,progress:ctx.progress});
+  chunks.push(intervalHtml(model)+monthlyHtml(model)+monthlyHtml(model,true));
+ }else for(const group of dailyGroups(dailyData(ctx.tasks,ctx))){
+  for(let d=0;d<group.days.length;d+=daysPerSheet){
+   const days=group.days.slice(d,d+daysPerSheet);
+   for(let i=0;i<group.entries.length;i+=layout.rows){
+    const entries=group.entries.slice(i,i+layout.rows);
+    chunks.push(dailyHeading(group,days)+dailyHtml({...group,days,entries},ctx,false));
+   }
   }
  }
-}if(!chunks.length)chunks.push('<p>Нет работ в выбранном интервале.</p>');const rootEl=doc.getElementById('printRoot');rootEl.innerHTML='<div class="report-actions"><b>Паркинг · '+(state.panel==='summary'?'Сроки и месяцы':'Объёмы по дням')+' · А3 · Листов: '+chunks.length+'</b><button id="paPrintNow">Печать / Сохранить PDF</button><button id="paPrintClose">Закрыть</button></div>'+chunks.map((body,i)=>'<section class="report-page parking-report" data-paper="A3"><header><h1>Многоуровневый паркинг · '+(state.panel==='summary'?'Объёмы и ресурсы':'План / факт по дням')+'</h1><span>Состояние на '+fmt(ctx.asOf)+'</span></header>'+body+'<footer><span>Воскресенье — выходной. Расчёт по текущим срокам и заполненным объёмам.</span><span>Лист '+(i+1)+' из '+chunks.length+'</span></footer></section>').join('');let style=doc.getElementById('printPageStyle');if(!style){style=doc.createElement('style');style.id='printPageStyle';doc.head.append(style);}style.textContent='@page{size:A3 landscape;margin:10mm}';rootEl.dataset.links='0';rootEl.dataset.fit='0';rootEl.dataset.fillHeight='0';doc.body.classList.add('report-preview');rootEl.scrollTop=0;doc.getElementById('paPrintNow').onclick=()=>root.print();doc.getElementById('paPrintClose').onclick=()=>root.GPR_REPORT.close(doc);}
-root.GPR_PARKING_VOLUMES={state,classify,volume,workingDays,distributed,completed,allocation,monthsBetween,interval,analyze,dailyData,dailyGroups,render,print};if(typeof module!=='undefined')module.exports=root.GPR_PARKING_VOLUMES;
+ if(!chunks.length)chunks.push('<p>Нет работ в выбранном интервале.</p>');
+ const rootEl=doc.getElementById('printRoot');
+ const title=summary?'Объёмы и ресурсы':'План / факт по дням';
+ const orientationLabel=layout.orientation==='landscape'?'альбомная':'книжная';
+ rootEl.innerHTML=`<div class="report-actions"><b>Паркинг · ${title} · ${layout.paper} · ${orientationLabel} · Листов: ${chunks.length}</b>
+  ${summary?'':'<button type="button" class="btn" id="paSheetSettings">Параметры листа</button>'}
+  <button type="button" class="btn dark" id="paPrintNow">Печать / Сохранить PDF</button>
+  <button type="button" class="btn" id="paPrintClose">Закрыть</button></div>`+chunks.map((body,i)=>`<section class="report-page parking-report"
+   data-paper="${layout.paper}" style="width:${layout.width}mm">
+   <header><h1>Многоуровневый паркинг · ${title}</h1><span>Состояние на ${fmt(ctx.asOf)}</span></header>
+   ${body}<footer><span>Воскресенье — выходной. Расчёт по текущим срокам и заполненным объёмам.</span><span>Лист ${i+1} из ${chunks.length}</span></footer>
+  </section>`).join('');
+ let style=doc.getElementById('printPageStyle');
+ if(!style){style=doc.createElement('style');style.id='printPageStyle';doc.head.append(style);}
+ style.textContent=`@page{size:${layout.paper} ${layout.orientation};margin:10mm}
+  @media print{body.report-preview>#printRoot:has(>.parking-report),body>#printRoot>.parking-report{width:${layout.width}mm!important}}`;
+ rootEl.dataset.links=rootEl.dataset.fit=rootEl.dataset.fillHeight='0';
+ doc.body.classList.add('report-preview');
+ rootEl.scrollTop=0;
+ if(!summary)doc.getElementById('paSheetSettings').onclick=()=>openPrint(ctx);
+ doc.getElementById('paPrintNow').onclick=()=>root.print();
+ doc.getElementById('paPrintClose').onclick=()=>root.GPR_REPORT.close(doc);
+}
+root.GPR_PARKING_VOLUMES={state,classify,volume,workingDays,distributed,completed,allocation,monthsBetween,interval,analyze,dailyData,dailyGroups,render,openPrint,print};if(typeof module!=='undefined')module.exports=root.GPR_PARKING_VOLUMES;
 })(typeof window!=='undefined'?window:globalThis);

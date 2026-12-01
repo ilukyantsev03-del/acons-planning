@@ -12,3 +12,5 @@
 .pa-kind-heading small{margin-left:1em;font-size:.85em;color:#526174;font-weight:400}
 .parking-report .pa-kind-heading{display:flex;align-items:baseline;justify-content:space-between;margin:3mm 0 2mm;padding:2mm 3mm;background:#e9eef4;color:#193954;print-color-adjust:exact}
 .parking-report .pa-table tbody tr:nth-child(even)>*{background:#f5f8fb;print-color-adjust:exact}
+
+.parking-print-buttons{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:16px}
