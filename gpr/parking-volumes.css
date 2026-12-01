@@ -2,11 +2,7 @@
 /* The analytic print uses the same A3 page bounds, without application controls. */
 .parking-report{padding:3mm!important;border:.2mm solid #8796a8;color:#182633;font:9pt Arial,sans-serif;min-height:0!important}
 .parking-report header{align-items:center;padding-bottom:2mm;border-bottom:.3mm solid #71859a}.parking-report h1{font-size:14pt;margin:0}.parking-report header>span{font-size:8pt;white-space:nowrap}.parking-report h2{font-size:10pt;margin:3mm 0 1.5mm}.parking-report .pa-table{font-size:8pt;background:#fff;color:#182633;min-width:0;table-layout:fixed;width:100%}.parking-report .pa-table td,.parking-report .pa-table th{padding:1.1mm 1.4mm;border:.15mm solid #c5cfda;background:#fff;position:static;height:auto;line-height:1.15}.parking-report .pa-table thead th{font-size:8pt;color:#263d57;background:#e9eef4!important}.parking-report .pa-table th:first-child{width:26%;white-space:normal;overflow-wrap:break-word}.parking-report .pa-summary{max-width:100%}.parking-report .pa-scroll{overflow:visible;border:0;max-width:none}.parking-report .pa-note{font-size:7pt;color:#526175;line-height:1.25;margin:1mm 0 2mm;max-width:none}.parking-report .pa-table td small,.parking-report .pa-table th small{font-size:6.5pt;line-height:1.15;margin:.5mm 0 0;color:#526175}.parking-report .pa-daily th:nth-child(n+2){width:auto}
-.parking-report .pa-daily th:first-child{width:23%}
-.parking-report .pa-daily th.pa-print-date{width:8%}
-.parking-report .pa-daily th.pa-print-total{width:6%}
-.parking-report .pa-daily th.pa-print-completed,.parking-report .pa-daily th.pa-print-plan,.parking-report .pa-daily th.pa-print-readiness{width:7%}
-.parking-report .pa-daily th.pa-print-tempo{width:10%}
+.parking-report .pa-daily th:first-child{width:auto}
 .parking-report .pa-daily td.pa-print-date{white-space:nowrap;font-variant-numeric:tabular-nums}.parking-report .pa-daily td,.parking-report .pa-daily th{padding:1mm .6mm;font-size:7.5pt}.parking-report .pa-plan{min-height:0}.parking-report .pa-work{font-size:8pt;font-weight:500;color:#182633;cursor:default;text-decoration:none}.parking-report .pa-sunday{background:#fff0f0!important}.parking-report .pa-total th,.parking-report .pa-total td{background:#e5edf5!important}.parking-report .pa-fact-total th,.parking-report .pa-fact-total td{background:#f0f3f7!important}.parking-report footer{margin-top:2mm;font-size:7pt}
 
 .pa-kind-picker{position:relative}
@@ -25,9 +21,15 @@
 .parking-print-settings input[type=range]{width:min(190px,50vw);padding:0}
 .parking-print-settings output,#paPreviewScaleValue{min-width:3em;font-variant-numeric:tabular-nums}
 .pa-daily-sheet>*{zoom:var(--pa-print-scale,1)}
-.pa-single-sheet .pa-daily th:first-child{width:16%}
-.pa-single-sheet .pa-daily th.pa-print-date{width:6%}
-.pa-single-sheet .pa-daily th.pa-print-total,.pa-single-sheet .pa-daily th.pa-print-completed,.pa-single-sheet .pa-daily th.pa-print-plan,.pa-single-sheet .pa-daily th.pa-print-readiness{width:5%}
-.pa-single-sheet .pa-daily th.pa-print-tempo{width:7%}
 .pa-single-sheet .pa-daily thead th,.pa-single-sheet .pa-daily td{overflow-wrap:anywhere;padding-inline:.35mm}
 .pa-single-sheet .pa-daily .pa-print-group th{width:auto;padding:1.6mm 2mm;background:#dce7f1;color:#193954;print-color-adjust:exact}
+
+.parking-report .pa-daily thead th.pa-calendar-month,.parking-report .pa-daily thead th.pa-calendar-day{text-align:center;white-space:nowrap;line-height:1.05;padding:.7mm 0}
+.parking-report .pa-daily thead th.pa-calendar-month{font-size:calc(var(--pa-calendar-font,7pt) + .5pt);color:#39516a}
+.parking-report .pa-daily thead th.pa-calendar-day{font-size:var(--pa-calendar-font,7pt);font-weight:500;color:#526174}
+.parking-report .pa-daily thead th.pa-sunday{background:#fff0f0!important;color:#a33939}
+.parking-report .pa-daily .pa-month-start{border-left:.45mm solid #8da1b2}
+.parking-report .pa-quantity{white-space:nowrap}
+.parking-report .pa-quantity>span{font-size:.9em;color:#526174}
+.parking-report .pa-delta-late{color:#a12722;font-weight:600}
+.parking-report .pa-delta-ahead{color:#176442;font-weight:600}

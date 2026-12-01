@@ -54,7 +54,7 @@ test('Printed dates are separate and optional quantity columns use recorded fact
  assert.deepEqual([...head.querySelectorAll('th')].slice(0,6).map(x=>x.textContent.trim()),['Работа / захватка','Начало','Окончание','Всего','Выполнено','Готовность, %']);
  const rows=[...root.querySelectorAll('tbody tr')];
  assert.equal(rows[0].querySelector('.pa-print-completed').textContent,'—');
- assert.match(rows[1].querySelector('.pa-print-completed').textContent,/^3шт\./);
+ assert.match(rows[1].querySelector('.pa-print-completed').textContent,/^3\s+шт\./);
  assert.equal(rows[0].querySelector('.pa-print-readiness').textContent,'75%');
  assert.doesNotMatch(root.textContent,/по готовности/);
  P.print(ctx,{paper:'A4',orientation:'portrait',days:7,columns:{total:false,completed:false,readiness:false}});
@@ -72,9 +72,40 @@ test('One sheet includes the full period and all selected work types in a single
  const sheets=document.querySelectorAll('.parking-report');
  assert.equal(sheets.length,1);
  assert.equal(sheets[0].querySelectorAll('table').length,1);
- assert.equal(sheets[0].querySelectorAll('thead th').length,53);
- assert.deepEqual([...sheets[0].querySelectorAll('.pa-print-group th')].map(el=>el.textContent.trim()),['Бетон · м³','Устройство анкеров · шт.','Сваи · шт.']);
+ assert.equal(sheets[0].querySelectorAll('colgroup col').length,53);
+ const calendar=[...sheets[0].querySelectorAll('.pa-calendar-month')];
+ assert.deepEqual(calendar.map(el=>el.textContent.trim()),['Ноябрь 2026','Декабрь 2026','Январь 2027']);
+ assert.deepEqual(calendar.map(el=>el.getAttribute('colspan')),['4','31','10']);
+ assert.equal(sheets[0].querySelectorAll('.pa-calendar-day').length,45);
+ assert.equal(sheets[0].querySelectorAll('.pa-calendar-day.pa-sunday').length,7);
+ assert.equal(sheets[0].querySelector('.pa-calendar-day.pa-month-start').textContent.trim(),'01');
+ assert.match(sheets[0].querySelector('td.pa-print-total').textContent,/^100\s+м³$/);
+ assert.deepEqual([...sheets[0].querySelectorAll('.pa-print-group th')].map(el=>el.textContent.trim()),['Бетон','Устройство анкеров','Сваи']);
  assert.equal(sheets[0].querySelector('.pa-print-group th').getAttribute('colspan'),'53');
  assert.match(sheets[0].textContent,/27\.11\.26 — 10\.01\.27/);
  assert.equal(document.getElementById('paPreviewScale').value,'120');
+});
+
+test('Printed comparison uses plan and recorded fact at the same date and can be toggled',()=>{
+ const {document}=parseHTML('<html><head></head><body><div id="printRoot"></div></body></html>');
+ global.document=document;
+ const planned={...fixtures[1],percent:75};
+ const rows=[
+  planned,
+  {...planned,id:'behind',facts:{'2026-11-27':3,'2026-11-28':5}},
+  {...planned,id:'ahead',facts:{'2026-11-27':7}},
+  {...planned,id:'zero',facts:{'2026-11-27':0}}
+ ];
+ const ctx={tasks:rows,asOf:'2026-11-27',canEdit:false};
+ Object.assign(P.state,{panel:'daily',kind:'anchors',kinds:undefined,day:'2026-11-27',span:14,remaining:false});
+ const settings={mode:'single',columns:{plan:true,completed:true,difference:true}};
+ P.print(ctx,settings);
+ const root=document.getElementById('printRoot');
+ assert.equal(root.querySelector('thead .pa-print-plan').textContent,'План к 27.11.26');
+ assert.deepEqual([...root.querySelectorAll('td.pa-print-difference')].map(el=>el.textContent),['—','-3','+1','-6']);
+ P.print(ctx,{...settings,columns:{plan:false,completed:false,difference:true}});
+ assert.equal(root.querySelectorAll('.pa-print-plan,.pa-print-completed').length,0);
+ assert.equal(root.querySelectorAll('td.pa-print-difference').length,4);
+ P.print(ctx,{...settings,columns:{difference:false}});
+ assert.equal(root.querySelectorAll('.pa-print-difference').length,0);
 });
