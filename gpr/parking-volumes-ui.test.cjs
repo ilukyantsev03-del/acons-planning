@@ -41,3 +41,23 @@ test('Daily planning offers longer ranges and prints all 45 days, including the 
  assert.equal(sheets.length,4);
  assert.match(sheets.at(-1).querySelector('.pa-kind-heading').textContent,/08\.01\.27 — 10\.01\.27/);
 });
+
+test('Printed dates are separate and optional quantity columns use recorded facts',()=>{
+ const {document}=parseHTML('<html><head></head><body><main></main><div id="printRoot"></div></body></html>');
+ global.document=document;
+ const planned={...fixtures[1],percent:75};
+ const reported={...planned,id:'recorded',name:'Устройство анкеров, факт',facts:{'2026-11-27':3}};
+ const ctx={tasks:[planned,reported],asOf:'2026-11-27',canEdit:false};
+ Object.assign(P.state,{panel:'daily',kind:'anchors',kinds:undefined,day:'2026-11-27',span:14});
+ P.print(ctx,{paper:'A3',orientation:'landscape',days:14,columns:{total:true,completed:true,readiness:true}});
+ const root=document.getElementById('printRoot'),head=root.querySelector('thead');
+ assert.deepEqual([...head.querySelectorAll('th')].slice(0,6).map(x=>x.textContent.trim()),['Работа / захватка','Начало','Окончание','Всего','Выполнено','Готовность, %']);
+ const rows=[...root.querySelectorAll('tbody tr')];
+ assert.equal(rows[0].querySelector('.pa-print-completed').textContent,'—');
+ assert.match(rows[1].querySelector('.pa-print-completed').textContent,/^3шт\./);
+ assert.equal(rows[0].querySelector('.pa-print-readiness').textContent,'75%');
+ assert.doesNotMatch(root.textContent,/по готовности/);
+ P.print(ctx,{paper:'A4',orientation:'portrait',days:7,columns:{total:false,completed:false,readiness:false}});
+ assert.equal(root.querySelectorAll('.pa-print-total,.pa-print-completed,.pa-print-readiness').length,0);
+ assert.equal(root.querySelectorAll('thead .pa-print-date').length,4);
+});

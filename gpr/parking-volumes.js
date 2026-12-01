@@ -7,7 +7,11 @@ function classify(t){if(t.summary||t.ms)return null;const n=(t.name||'').toLower
 function volume(t){return t.vol===null||t.vol===undefined||t.vol===''?null:Number.isFinite(+t.vol)&&+t.vol>=0?+t.vol:null;}
 function workingDays(a,b){const x=time(a),y=time(b),out=[];if(!Number.isFinite(x+y)||y<x||y-x>730*DAY)return out;for(let d=x;d<=y;d+=DAY)if(new Date(d).getUTCDay()!==0)out.push(stamp(d));return out;}
 function distributed(total,days,integer=false){const out={};if(!days.length)return out;const units=integer?Math.round(total):total;let prior=0;days.forEach((d,i)=>{const cumulative=i===days.length-1?units:integer?Math.round(units*(i+1)/days.length):units*(i+1)/days.length;out[d]=cumulative-prior;prior=cumulative;});return out;}
-function completed(t,asOf,progress){const v=volume(t)||0;if(t.progressMode==='percent'){const p=progress?progress(t):t.manualPercent??t.percent??0;return {amount:Math.min(v,Math.max(0,v*(+p||0)/100)),basis:'по готовности'};}const entries=Object.entries(t.facts||{}).filter(([d])=>d<=asOf),has=(+t.open||0)>0||entries.length>0;if(has)return {amount:Math.min(v,Math.max(0,(+t.open||0)+sum(entries.map(([,v])=>+v||0)))),basis:'по записям объёма'};return {amount:Math.min(v,Math.max(0,v*(progress?progress(t):+t.percent||0)/100)),basis:'по готовности'};}
+function recordedQuantity(t,asOf){
+ const entries=Object.entries(t.facts||{}).filter(([date])=>date<=asOf);
+ return (+t.open||0)>0||entries.length?Math.max(0,(+t.open||0)+sum(entries.map(([,value])=>+value||0))):null;
+}
+function completed(t,asOf,progress){const v=volume(t)||0;if(t.progressMode==='percent'){const p=progress?progress(t):t.manualPercent??t.percent??0;return {amount:Math.min(v,Math.max(0,v*(+p||0)/100)),basis:'по готовности'};}const recorded=recordedQuantity(t,asOf);if(recorded!==null)return {amount:Math.min(v,recorded),basis:'по записям объёма'};return {amount:Math.min(v,Math.max(0,v*(progress?progress(t):+t.percent||0)/100)),basis:'по готовности'};}
 function allocation(t,o={}){const type=classify(t),v=volume(t),warnings=[];if(!type)return null;const days=workingDays(t.start,t.finish),known=v!==null;let amount=v||0,active=days,done=completed(t,o.asOf||'9999',o.progress);if(o.remaining){amount=Math.max(0,amount-done.amount);if(type.integer)amount=Math.ceil(amount-1e-9);active=days.filter(d=>d>=o.asOf);}if(!known)warnings.push('Не заполнен объём');if(!days.length)warnings.push('Нет рабочих дней в сроках');if(o.remaining&&amount>0&&!active.length)warnings.push('Срок прошёл: остаток некуда распределить');const daily={};if(known&&active.length){if(type.horizontal)daily[active.at(-1)]=amount;else Object.assign(daily,distributed(amount,active,type.integer));}const shifted=type.horizontal&&days.length&&days.at(-1)!==String(t.finish).slice(0,10);if(shifted)warnings.push('Окончание в воскресенье: заливка показана в последний рабочий день, '+fmt(days.at(-1)));const rate=type.foundation?(+o.foundationRate||1):(+o.aboveRate||.5),labour=type.kind==='concrete'&&known&&days.length?distributed(v/rate,days):{};return {t,...type,volume:v,known,days,active,amount,done,rate: type.kind==='concrete'?rate:null,daily,labour,warnings,shifted,tempo:active.length?amount/active.length:null};}
 function monthsBetween(a,b){const out=[],start=time(a),end=time(b);if(!Number.isFinite(start+end)||end<start)return out;for(let d=new Date(start),y=d.getUTCFullYear(),m=d.getUTCMonth(),n=0;n<25;n++){const first=Date.UTC(y,m,1);if(first>end)break;const last=Date.UTC(y,m+1,0),key=stamp(first).slice(0,7);out.push({key,first:stamp(first),last:stamp(last),label:new Date(first).toLocaleDateString('ru-RU',{month:'short',year:'numeric',timeZone:'UTC'}),workdays:workingDays(stamp(first),stamp(last)).length});m++;}return out;}
 function interval(tasks,label){const rows=tasks.filter(t=>Number.isFinite(time(t.start)+time(t.finish))),starts=rows.map(t=>String(t.start).slice(0,10)).sort(),ends=rows.map(t=>String(t.finish).slice(0,10)).sort(),start=starts[0],finish=ends.at(-1),days=start&&finish?Math.round((time(finish)-time(start))/DAY)+1:null;return {label,start,finish,days,months:days==null?null:days/30.4375};}
@@ -26,7 +30,52 @@ function dailyHeading(group,days=group.days){
  return '<h2 class="pa-kind-heading">'+esc(group.label)+' <small>'+esc(group.unit)+' · '+fmt(days[0])+' — '+fmt(days.at(-1))+'</small></h2>';
 }
 function dailyData(tasks,ctx){const o={...state,asOf:ctx.asOf,progress:ctx.progress},kinds=new Set(selectedKinds()),entries=tasks.map(t=>allocation(t,o)).filter(e=>e&&kinds.has(e.kind)),start=state.day||ctx.asOf,days=Array.from({length:state.span},(_,i)=>stamp(time(start)+i*DAY)),end=days.at(-1),visible=entries.filter(e=>String(e.t.start||'').slice(0,10)<=end&&String(e.t.finish||'').slice(0,10)>=start||state.remaining&&e.known&&e.amount>0&&String(e.t.finish||'').slice(0,10)<start);return {entries:visible,days,start,end};}
-function dailyHtml(data,ctx,editable=true){const {entries,days}=data;if(!entries.length)return '<p class="pa-empty">В этом интервале нет выбранных работ. Измените дату или вид работ.</p>';return '<div class="pa-scroll"><table class="pa-table pa-daily"><thead><tr><th>Работа / захватка</th><th>Объём</th><th>'+(state.remaining?'Остаток':'План к '+fmt(ctx.asOf))+'</th><th>Нужно в рабочий день</th>'+days.map(d=>'<th class="'+(new Date(time(d)).getUTCDay()===0?'pa-sunday':'')+'">'+fmt(d).slice(0,5)+'<small>'+['вс','пн','вт','ср','чт','пт','сб'][new Date(time(d)).getUTCDay()]+'</small></th>').join('')+'</tr></thead><tbody>'+entries.map(e=>{const expected=sum(Object.entries(e.daily).filter(([d])=>d<=ctx.asOf).map(([,v])=>v)),can=editable&&ctx.canEdit&&e.known;return '<tr class="'+(!e.known?'pa-missing':'')+'"><th>'+(editable?'<button type="button" class="pa-work" data-pa-work="'+esc(e.t.id)+'">'+esc(e.t.name)+'</button>':'<strong>'+esc(e.t.name)+'</strong>')+'<small>'+esc([e.t.zone,e.t.floor&&'Этаж '+e.t.floor].filter(Boolean).join(' · '))+'</small><small>'+fmt(e.t.start)+' — '+fmt(e.t.finish)+'</small><small>Выполнено '+nf(e.done.amount)+' '+e.unit+' · '+e.done.basis+'</small>'+(e.warnings.length?'<small class="pa-warning">'+e.warnings.map(esc).join('; ')+'</small>':'')+'</th><td>'+(e.known?nf(e.volume):'Нет объёма')+'<small>'+e.unit+'</small></td><td>'+(e.known?nf(state.remaining?e.amount:expected):'—')+'</td><td>'+(e.known&&e.tempo!==null?(e.horizontal?'Заливка '+nf(e.amount):nf(e.tempo,2)+' '+e.unit+'/день'):'—')+'</td>'+days.map(d=>{const value=e.daily[d]??0,fact=e.t.facts?.[d],sunday=new Date(time(d)).getUTCDay()===0;return '<td class="'+(sunday?'pa-sunday':'')+'"><span class="pa-plan" title="План">'+(e.known?value?nf(value,2):'·':'—')+'</span>'+(can?'<input type="number" min="0" step="'+(e.integer?'1':'any')+'" data-pa-fact-task="'+esc(e.t.id)+'" data-pa-fact-day="'+d+'" value="'+esc(fact??'')+'" placeholder="—" aria-label="Факт '+esc(e.t.name)+' '+fmt(d)+'" title="Факт, '+e.unit+'">':'<small class="pa-fact" title="Факт по записи дня">'+(fact===undefined?'—':nf(fact,2))+'</small>')+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>'+(editable?'<p class="pa-note">В ячейке сверху — план, снизу — факт по дневной записи. Факт вводится отдельно и не создаётся из плана. Анкеры и сваи распределяются целыми штуками; средний темп может быть дробным. Устройство и натяжение анкеров считаются отдельно. В режиме «Остаток» учитывается готовность на выбранную дату; исходный план не меняется.</p>':'');}
+const quantityColumns={total:'Всего',completed:'Выполнено',readiness:'Готовность, %'};
+const defaultQuantityColumns={total:true,completed:true,readiness:false};
+
+function dailyHtml(data,ctx,printColumns=null){
+ const {entries,days}=data,print=!!printColumns;
+ if(!entries.length)return '<p class="pa-empty">В этом интервале нет выбранных работ. Измените дату или вид работ.</p>';
+ const columns=print?Object.keys(quantityColumns).filter(key=>printColumns[key]):['total'];
+ const amountHeaders=columns.map(key=>`<th class="pa-print-${key}">${print?quantityColumns[key]:'Объём'}</th>`).join('');
+ const dates=print?'<th class="pa-print-date">Начало</th><th class="pa-print-date">Окончание</th>':'';
+ const headings=days.map(d=>`<th class="${new Date(time(d)).getUTCDay()===0?'pa-sunday':''}">${fmt(d).slice(0,5)}
+  <small>${['вс','пн','вт','ср','чт','пт','сб'][new Date(time(d)).getUTCDay()]}</small></th>`).join('');
+ const rows=entries.map(e=>{
+  const task=e.t,expected=sum(Object.entries(e.daily).filter(([d])=>d<=ctx.asOf).map(([,value])=>value));
+  const canEdit=!print&&ctx.canEdit&&e.known,datesText=[fmt(task.start),fmt(task.finish)];
+  const workTitle=print?`<strong>${esc(task.name)}</strong>`:
+   `<button type="button" class="pa-work" data-pa-work="${esc(task.id)}">${esc(task.name)}</button>`;
+  const place=[task.zone,task.floor&&'Этаж '+task.floor].filter(Boolean).join(' · ');
+  const screenDates=print?'':`<small>${datesText.join(' — ')}</small><small>Выполнено ${nf(e.done.amount)} ${e.unit} · ${e.done.basis}</small>`;
+  const warnings=e.warnings.length?`<small class="pa-warning">${e.warnings.map(esc).join('; ')}</small>`:'';
+  const dateCells=print?datesText.map(date=>`<td class="pa-print-date">${date}</td>`).join(''):'';
+  const values=columns.map(key=>{
+   if(key==='total')return `<td class="pa-print-total">${e.known?nf(e.volume):'Нет объёма'}<small>${e.unit}</small></td>`;
+   if(key==='completed'){
+    const done=recordedQuantity(task,ctx.asOf);
+    return `<td class="pa-print-completed">${done==null?'—':nf(done)+'<small>'+e.unit+'</small>'}</td>`;
+   }
+   const progress=ctx.progress?ctx.progress(task):task.manualPercent??task.percent;
+   return `<td class="pa-print-readiness">${progress==null||!Number.isFinite(Number(progress))?'—':nf(progress)+'%'}</td>`;
+  }).join('');
+  const tempo=e.known&&e.tempo!==null?(e.horizontal?'Заливка '+nf(e.amount):nf(e.tempo,2)+' '+e.unit+'/день'):'—';
+  const daily=days.map(d=>{
+   const value=e.daily[d]??0,fact=task.facts?.[d],sunday=new Date(time(d)).getUTCDay()===0;
+   const cell=canEdit?`<input type="number" min="0" step="${e.integer?'1':'any'}" data-pa-fact-task="${esc(task.id)}"
+    data-pa-fact-day="${d}" value="${esc(fact??'')}" placeholder="—" aria-label="Факт ${esc(task.name)} ${fmt(d)}" title="Факт, ${e.unit}">`:
+    `<small class="pa-fact" title="Факт по записи дня">${fact===undefined?'—':nf(fact,2)}</small>`;
+   return `<td class="${sunday?'pa-sunday':''}"><span class="pa-plan" title="План">${e.known?value?nf(value,2):'·':'—'}</span>${cell}</td>`;
+  }).join('');
+  return `<tr class="${e.known?'':'pa-missing'}"><th>${workTitle}${place?`<small>${esc(place)}</small>`:''}${screenDates}${warnings}</th>
+   ${dateCells}${values}<td class="pa-print-plan">${e.known?nf(state.remaining?e.amount:expected):'—'}</td>
+   <td class="pa-print-tempo">${tempo}</td>${daily}</tr>`;
+ }).join('');
+ const note=print?'':'<p class="pa-note">В ячейке сверху — план, снизу — факт по дневной записи. Анкеры и сваи распределяются целыми штуками. Устройство и натяжение анкеров считаются отдельно. В режиме «Остаток» учитывается готовность на выбранную дату.</p>';
+ return `<div class="pa-scroll"><table class="pa-table pa-daily"><thead><tr><th>Работа / захватка</th>
+  ${dates}${amountHeaders}<th class="pa-print-plan">${state.remaining?'Остаток':'План к '+fmt(ctx.asOf)}</th>
+  <th class="pa-print-tempo">Нужно в рабочий день</th>${headings}</tr></thead><tbody>${rows}</tbody></table></div>${note}`;
+}
 function missingHtml(model){const missing=model.entries.filter(e=>!e.known);return missing.length?'<details class="pa-missing-list"><summary>Не заполнен объём: '+missing.length+' работ — исключены из сумм</summary>'+missing.map(e=>'<button type="button" data-pa-work="'+esc(e.t.id)+'">'+esc(e.t.name)+' · '+esc(e.t.zone||'Без захватки')+'</button>').join('')+'</details>':'';}
 function render(host,ctx){if(!state.day)state.day=ctx.asOf;const model=analyze(ctx.tasks,{...state,remaining:false,asOf:ctx.asOf,progress:ctx.progress});host.classList.add('parking-analytics');host.innerHTML='<section class="pa-panel"><div class="pa-toolbar"><div class="seg"><button type="button" data-pa-panel="summary" class="'+(state.panel==='summary'?'on':'')+'">Сроки и месяцы</button><button type="button" data-pa-panel="daily" class="'+(state.panel==='daily'?'on':'')+'">План / факт по дням</button></div><button type="button" id="paPrint">Печать / PDF</button></div>'+coverageHtml(model)+'<p class="pa-note">Текущие сроки графика. Отбор по группе, названию и подрядчику сохраняется; период показа и скрытие завершённых не обрезают расчёт. Для бетона единица м³ определяется по виду монолитной работы.</p>'+(state.panel==='summary'?'<div class="pa-toolbar"><label>БП + ФП <input id="paFoundationRate" aria-label="Выработка бетонной подготовки и ФП" type="number" min="0.01" step="0.1" value="'+state.foundationRate+'"> м³/чел.-день</label><label>Выше ФП <input id="paAboveRate" aria-label="Выработка выше ФП" type="number" min="0.01" step="0.1" value="'+state.aboveRate+'"> м³/чел.-день</label></div>'+intervalHtml(model)+monthlyHtml(model)+monthlyHtml(model,true):'<div class="pa-toolbar"><details class="pa-kind-picker"><summary>Виды работ: '+selectedKinds().length+' из '+Object.keys(names).length+'</summary><div>'+Object.entries(names).map(([v,n])=>'<label><input type="checkbox" data-pa-kind="'+v+'" '+(selectedKinds().includes(v)?'checked':'')+'>'+n+'</label>').join('')+'<button type="button" data-pa-all>Выбрать все</button><button type="button" data-pa-clear>Снять выбор</button></div></details><button type="button" id="paPrev">←</button><input type="date" id="paDay" aria-label="Начало подневной раскладки" value="'+state.day+'"><button type="button" id="paNext">→</button><select id="paSpan" aria-label="Дней в раскладке">'+dailySpans.map(days=>'<option value="'+days+'" '+(state.span===days?'selected':'')+'>'+days+' дней</option>').join('')+'</select><label><input type="checkbox" id="paRemaining" '+(state.remaining?'checked':'')+'> Остаток с '+fmt(ctx.asOf)+' до окончания</label></div>'+'<div id="paDailyTables"></div>')+missingHtml(model)+'</section>';
  const redraw=()=>render(host,ctx);
@@ -59,7 +108,7 @@ function render(host,ctx){if(!state.day)state.day=ctx.asOf;const model=analyze(c
   drawDaily();
  }
  host.querySelectorAll('[data-pa-panel]').forEach(b=>b.onclick=()=>{state.panel=b.dataset.paPanel;redraw();});host.querySelectorAll('[data-pa-work]').forEach(b=>b.onclick=()=>ctx.openTask?.(b.dataset.paWork));host.querySelector('#paPrint').onclick=()=>openPrint(ctx);for(const [id,key]of [['paFoundationRate','foundationRate'],['paAboveRate','aboveRate']]){const el=host.querySelector('#'+id);if(el)el.onchange=()=>{if(!Number.isFinite(+el.value)||+el.value<=0){el.value=state[key];return;}state[key]=+el.value;redraw();};}if(picker){host.querySelector('#paDay').onchange=e=>{if(Number.isFinite(time(e.target.value))){state.day=e.target.value;redraw();}};host.querySelector('#paSpan').onchange=e=>{state.span=+e.target.value;redraw();};host.querySelector('#paRemaining').onchange=e=>{state.remaining=e.target.checked;redraw();};for(const [id,sign]of [['paPrev',-1],['paNext',1]])host.querySelector('#'+id).onclick=()=>{state.day=stamp(time(state.day)+sign*state.span*DAY);redraw();};}}
-let dailyPrintSettings={paper:'A3',orientation:'landscape',days:14};
+let dailyPrintSettings={paper:'A3',orientation:'landscape',days:14,columns:defaultQuantityColumns};
 
 function sheetLayout(settings){
  const paper=settings.paper==='A4'?'A4':'A3';
@@ -84,6 +133,9 @@ function openPrint(ctx){
   <label>Формат <select name="paper"><option>A3</option><option>A4</option></select></label>
   <label>Ориентация <select name="orientation"><option value="landscape">Альбомная</option><option value="portrait">Книжная</option></select></label>
   <label>Дней на листе <select name="days"></select></label>
+  <fieldset><legend>Столбцы печатной таблицы</legend>
+   ${Object.entries(quantityColumns).map(([key,label])=>`<label><input type="checkbox" name="${key}" ${dailyPrintSettings.columns[key]?'checked':''}> ${label}</label>`).join('')}
+  </fieldset>
   <div class="parking-print-buttons"><button type="button" class="btn" data-cancel>Отмена</button>
    <button type="submit" class="btn dark">Предпросмотр печати</button></div>
  </form>`;
@@ -104,7 +156,8 @@ function openPrint(ctx){
  dialog.addEventListener('cancel',()=>dialog.remove());
  form.onsubmit=e=>{
   e.preventDefault();
-  dailyPrintSettings={paper:paper.value,orientation:orientation.value,days:Number(days.value)};
+  const columns=Object.fromEntries(Object.keys(quantityColumns).map(key=>[key,form.querySelector('[name="'+key+'"]').checked]));
+  dailyPrintSettings={paper:paper.value,orientation:orientation.value,days:Number(days.value),columns};
   close();
   print(ctx,dailyPrintSettings);
  };
@@ -122,7 +175,7 @@ function print(ctx,settings=dailyPrintSettings){
    const days=group.days.slice(d,d+daysPerSheet);
    for(let i=0;i<group.entries.length;i+=layout.rows){
     const entries=group.entries.slice(i,i+layout.rows);
-    chunks.push(dailyHeading(group,days)+dailyHtml({...group,days,entries},ctx,false));
+    chunks.push(dailyHeading(group,days)+dailyHtml({...group,days,entries},ctx,settings.columns||defaultQuantityColumns));
    }
   }
  }
