@@ -297,7 +297,7 @@ function render(){
   gw.innerHTML=`<div class="ginner" style="width:calc(var(--lw) + ${W}px)">
     <div class="ghead"><div class="corner"><div class="chead"><span class="facade-work-number">№</span><span class="t">${list.length} работ</span><span class="p">Готовность</span><span class="task-status">Статус</span><span class="cr planned-rate" title="Расчётная выработка из файла, ед. в день">Расчётная<br>выработка</span><span class="cr fact-rate" title="Выработка фактическая по дневным записям">Фактическая</span><span class="cd">Начало</span><span class="cd">Оконч.</span><span class="cn">Дн.</span>${window.GPR_WORKSPACE.quantity()?'<span class="quantity-facade">Выполнено / объём</span>':''}</div></div><div class="scale" style="width:${W}px"><div class="mrow">${mh}</div>${dh?`<div class="drow">${dh}</div>`:''}<div class="load">${ld}</div>${TODAY>=T0&&TODAY<=T1?`<div class="tline" style="left:${X(TODAY)+px/2-1}px"></div>`:''}</div></div>
     <div class="gbody" id="gbody">${body}<div id="ovl" style="position:absolute;top:0;bottom:0;left:var(--lw);width:${W}px;pointer-events:none;z-index:1">${ov}</div><svg class="links" id="links" style="left:var(--lw)" width="${W}" height="${y}"></svg></div>${empty}</div>`;
-  gw.scrollLeft=sl; gw.scrollTop=stp;
+  gw.scrollLeft=sl; gw.scrollTop=stp; inlineEdits.paint();
   drawLinks();
   if(!render._scrolled&&list.length){render._scrolled=1;requestAnimationFrame(scrollToday)}
   $('bLinks').textContent=ui.links?'Скрыть связи':'Показать связи';
@@ -350,19 +350,37 @@ gw.addEventListener('click',e=>{
   const lab=e.target.closest('.row[data-id] .lab');
   if(lab){openDrawer(lab.parentElement.dataset.id)}
 });
-gw.addEventListener('change',async e=>{const input=e.target.closest('.statusin');if(!input||!canWrite)return;if(dirty){toast('Сначала сохраните или закройте карточку.');render();return;}const t=tasks[input.dataset.id];if(!t||!['','not_started','in_progress','paused','completed'].includes(input.value))return;const next=clone(t);next.status=input.value;await saveTask(next,'Статус работы сохранён');});
-gw.addEventListener('change',async e=>{const input=e.target.closest('.percentin');if(!input||!canWrite)return;if(dirty){toast('Сначала сохраните или закройте карточку.');render();return;}const t=tasks[input.dataset.id],n=+input.value;if(!t||!Number.isFinite(n)||n<0||n>100){toast('Процент — число от 0 до 100.');render();return;}const next=clone(t);next.progressMode='percent';next.manualPercent=n;next.closed=n>=100;await saveTask(next,'Готовность и проценты групп обновлены');});
+gw.addEventListener('change',async e=>{const input=e.target.closest('.statusin');if(!input||!canWrite)return;const value=input.value,id=input.dataset.id;await inlineEdits.flush();if(dirty){toast('Сначала сохраните или закройте карточку.');render();return;}const t=tasks[id];if(!t||!['','not_started','in_progress','paused','completed'].includes(value))return;const next=clone(t);next.status=value;await saveTask(next,'Статус работы сохранён');});
 gw.addEventListener('mouseover',e=>{const b=e.target.closest('.bar,.ms');if(b&&!drag)showTip(e,b.dataset.id)});
 gw.addEventListener('mousemove',e=>{if(tip.style.display==='block')moveTip(e)});
 gw.addEventListener('mouseout',e=>{if(e.target.closest('.bar,.ms'))hideTip()});
-gw.addEventListener('change',e=>{
-  const inp=e.target.closest('.durin'); if(!inp||!canWrite) return;
-  const v=Number(inp.value), t=tasks[inp.dataset.id]; if(!t) return;
-  if(!Number.isInteger(v)||v<1){inp.value=t.dur??'';toast('Длительность — целое число дней, не меньше 1');return}
-  if(v===t.dur) return;
-  const c=clone(t); c.dur=v; saveTask(c,`«${t.name.slice(0,40)}»: ${v} дн.`);
+const inlineEdits=new window.GPR_INLINE_EDITS(gw,{
+ identify:input=>input.matches?.('input.durin,input.percentin')?{id:input.dataset.id,field:input.classList.contains('durin')?'duration':'percent'}:null,
+ read:({id,field})=>field==='duration'?tasks[id]?.dur:tasks[id]?Math.round((tasks[id]._m?.pct||0)*100):'',
+ save:async ({id,field},value)=>{
+  if(!canWrite||!tasks[id])throw Error('Работа недоступна для редактирования.');
+  if(dirty)throw Error('Сначала сохраните карточку.');
+  const task=clone(tasks[id]),n=Number(value);
+  if(field==='duration'){
+   if(!Number.isInteger(n)||n<1)throw Error('Введите целое число дней от 1.');
+   if(n===task.dur)return;
+   task.dur=n;
+  }else{
+   if(!Number.isFinite(n)||n<0||n>100)throw Error('Введите процент от 0 до 100.');
+   task.progressMode='percent';task.manualPercent=n;task.closed=n>=100;
+  }
+  $('saveStatus').textContent='Сохранение…';
+  try{
+   await store.save('task',id,task);
+   useData(store.snapshot());
+   compute();
+   cuts.cache.clear();
+   $('saveStatus').textContent='Сохранено';
+  }catch(e){$('saveStatus').textContent='Изменения не сохранены';throw e;}
+ },
+ render
 });
-gw.addEventListener('keydown',e=>{if(e.target.classList&&(e.target.classList.contains('durin')||e.target.classList.contains('ratein')||e.target.classList.contains('percentin'))&&e.key==='Enter')e.target.blur()});
+gw.addEventListener('keydown',e=>{if(e.target.matches?.('.ratein')&&e.key==='Enter')e.target.blur();});
 gw.addEventListener('change',e=>{
   const inp=e.target.closest('.ratein'); if(!inp||!canWrite) return;
   const t=tasks[inp.dataset.id]; if(!t) return;
@@ -454,6 +472,7 @@ function handleWriteErr(e){
 const Entry=window.GPR_TASK_ENTRY;
 let draft=null, dirty=false;
 function openDrawer(id,isNew){
+  if(inlineEdits.hasPending())return inlineEdits.flush().then(()=>openDrawer(id,isNew));
   ui.sel=id; draft=isNew?isNew:clone(tasks[id]); dirty=!!isNew;
   renderDrawer(); $('drawer').classList.add('open'); render();
 }
@@ -463,8 +482,11 @@ function closeDrawer(){
 }
 function facadePickerRows(){const root={id:'picker-facade-root',name:settings.title||'График',summary:true,parent:null,order:0},groups=Object.values(stages).sort((a,b)=>(a.order||0)-(b.order||0)).map((g,i)=>({id:'picker-stage-'+g.id,name:g.short||g.name,summary:true,parent:root.id,order:i})),ordered=sortTasks(Object.values(tasks).slice());return [root,...groups,...ordered.map((t,i)=>({...t,parent:stages[t.stage]?'picker-stage-'+t.stage:root.id,order:i,context:[t.section,t.contractor].filter(Boolean).join(' · ')}))];}
 function taskOpts(exclude,selected){return window.GPR_TASK_PICKER.options(facadePickerRows(),exclude,selected).html;}
+function facadePredRow(t,p,i,ro){const dis=ro?' disabled':'';return `<div class="predrow" data-i="${i}" data-pred="${i}"><div class="pred-picker"><input class="predSearch" type="search" placeholder="Номер, название или раздел" aria-label="Поиск предшественника"${dis}><select class="pId predId" aria-label="Предшественник"${dis}>${taskOpts(t.id,p.id)}</select><small class="pred-search-count">По порядку графика · номер, работа и раздел</small></div><select class="pType"${dis}>${['ОН','НН','ОО','НО'].map(x=>`<option${x===p.type?' selected':''}>${x}</option>`).join('')}</select><input class="pLag" type="number" value="${p.lag||0}"${dis}>${ro?'':'<button type="button" class="btn pred-remove pDel">Удалить связь</button>'}</div>`;}
 function renderDrawer(){
-  const t=draft, ro=!canWrite, dis=ro?' disabled':'';
+  const t=draft, ro=!canWrite, dis=ro?' disabled':'',drawer=$('drawer');
+  const sameTask=drawer.dataset.task===t.id,scroll=sameTask?drawer.querySelector('.db')?.scrollTop:0;
+  drawer.dataset.task=t.id;
   const st=Object.values(stages).sort((a,b)=>a.order-b.order);
   const types=[...new Set(Object.values(tasks).map(x=>x.type).filter(Boolean))].sort();
   const cons=[...new Set(Object.values(tasks).map(x=>x.contractor).filter(Boolean))].sort();
@@ -516,7 +538,7 @@ function renderDrawer(){
     <label class="chk"><input type="checkbox" id="dStretch"${t.stretch?' checked':''}${dis}><span>Растягивать по связям: начало задают связи ОН/НН, окончание — связи ОО/НО</span></label>
     <label class="chk"><input type="checkbox" id="dMs"${t.ms?' checked':''}${dis}><span>Веха (контрольное событие, ромб на графике)</span></label>
     <div class="f"><label>Предшественники. ОН — начать после окончания; НН — начать от начала; ОО — закончить от окончания; НО — закончить от начала. Лаг в днях, может быть отрицательным.</label></div>
-    <div id="dPreds">${(t.preds||[]).map((p,i)=>`<div class="predrow" data-i="${i}" data-pred="${i}"><div class="pred-picker"><input class="predSearch" type="search" placeholder="Номер, название или раздел" aria-label="Поиск предшественника"${dis}><select class="pId predId" aria-label="Предшественник"${dis}>${taskOpts(t.id,p.id)}</select><small class="pred-search-count">По порядку графика · номер, работа и раздел</small></div><select class="pType"${dis}>${['ОН','НН','ОО','НО'].map(x=>`<option${x===p.type?' selected':''}>${x}</option>`).join('')}</select><input class="pLag" type="number" value="${p.lag||0}"${dis}>${ro?'':'<button type="button" class="btn pred-remove pDel">Удалить связь</button>'}</div>`).join('')||'<div class="note-ro">Связей нет — работа начинается с даты «Начало не ранее» или с начала графика.</div>'}</div>
+    <div id="dPreds">${(t.preds||[]).map((p,i)=>facadePredRow(t,p,i,ro)).join('')||'<div class="note-ro">Связей нет — работа начинается с даты «Начало не ранее» или с начала графика.</div>'}</div>
     ${ro?'':'<button class="btn" id="dAddPred">+ Связь</button>'}
     ${succ.length?`<div class="f" style="margin-top:10px"><label>От этой работы зависят</label><div class="succ">${succ.map(s=>`<a data-id="${s.id}">#${s.num} ${esc(s.name)} (${esc(stageOf(s)?.short||'')})</a>`).join('')}</div></div>`:''}
     <div class="sect">Факт по дням</div>
@@ -529,6 +551,7 @@ function renderDrawer(){
   </div>
   ${ro?'':`<div class="df"><button class="btn dark" id="dSave">${isNew?'Добавить работу':'Сохранить изменения'}</button><button class="btn" id="dCancel">Отмена</button><span class="dirty" id="dDirty">${dirty?'есть несохранённые изменения':''}</span></div>`}`;
   refreshDrawerStats();
+  drawer.querySelector('.db').scrollTop=scroll||0;
   bindDrawer();
 }
 function refreshDrawerStats(){
@@ -591,7 +614,18 @@ function bindDrawer(){
     if(!nd){toast('Работа уже выполнена — пересчитывать нечего');return}
     $('dDur').value=nd; draft.dur=nd; markDirty(); toast(`Длительность ${nd} дн. по выработке ${nf(rate,1)} ${rateUnit(draft)} — нажмите «Сохранить изменения»`);
   };
-  $('dAddPred').onclick=()=>{readDraft();const opts=window.GPR_TASK_PICKER.catalog(facadePickerRows()).rows.filter(x=>x.id!==draft.id);if(!opts.length)return;draft.preds.push({id:opts[0].id,type:'ОН',lag:0});dirty=true;renderDrawer()};
+  $('dAddPred').onclick=()=>{
+   const host=$('dPreds'),rows=facadePickerRows(),picker=window.GPR_TASK_PICKER;
+   if(!picker.catalog(rows).rows.some(t=>t.id!==draft.id))return;
+   host.querySelector('.note-ro')?.remove();
+   host.insertAdjacentHTML('beforeend',facadePredRow(draft,{id:'',type:'ОН',lag:0},host.children.length,false));
+   const row=host.lastElementChild;
+   picker.bind(row,rows,draft.id,markDirty);
+   for(const input of row.querySelectorAll('.pType,.pLag'))input.onchange=markDirty;
+   document.querySelector('[for="dCons"]').textContent='Начало не ранее';
+   markDirty();
+   row.querySelector('.predSearch').focus({preventScroll:true});
+  };
   $('dPreds').onclick=e=>{
    const button=e.target.closest('.pDel');
    if(!button)return;
@@ -599,6 +633,7 @@ function bindDrawer(){
    row.remove();
    if(!$('dPreds').querySelector('.predrow'))document.querySelector('[for="dCons"]').textContent='Начало вручную';
    markDirty();
+   $('dAddPred').focus({preventScroll:true});
  };
   $('fAdd').onclick=()=>{
     readDraft();const d=$('fDate').value,val=parseFloat($('fVal').value);
@@ -650,6 +685,7 @@ async function doSave(msg){
   const t=draft;
   if(!t.name){toast('Введите название работы');return}
   if(t.rateBasis!=='day'&&t.rateBasis&&t.rateExp>0&&!resourceFactor(t)){toast('Для выработки на ресурс укажите количество');return}
+  if(t.preds.some(p=>!p.id)){toast('Выберите предшественника или удалите пустую связь.');return;}
   for(const p of t.preds){ if(wouldCycle(t.id,p.id)){toast(`Связь с #${tasks[p.id]?.num} создаст замкнутый круг — выберите другую работу`);return} }
   const seen=new Set();t.preds=t.preds.filter(p=>!seen.has(p.id)&&seen.add(p.id));
   if(!await saveTask(clone(t),msg)){dirty=true;renderDrawer();return;}
@@ -800,7 +836,7 @@ for(const id of ['facadeRangeStart','facadeRangeEnd'])$(id).onchange=()=>{
 };
 $('facadePeriodOnly').onchange=applyFacadePeriod;
 $('includeOverdue').onchange=render;$('refreshCut').onclick=refreshCut;$('cutDate').onchange=refreshCut;
-$('facadeViews').querySelectorAll('button').forEach(b=>b.onclick=()=>{facadeView=b.dataset.view;$('facadeViews').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));if(facadeView==='cut'){cuts.activate();}else{cuts.deactivate();render();}});
+$('facadeViews').querySelectorAll('button').forEach(b=>b.onclick=async()=>{await inlineEdits.flush();facadeView=b.dataset.view;$('facadeViews').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));if(facadeView==='cut'){cuts.activate();}else{cuts.deactivate();render();}});
 async function saveCalendarFact(id,day,raw){if(dirty)throw Error('Сначала сохраните карточку');const t=clone(tasks[id]);if(!t||!(t.vol>0))throw Error('Задайте общий объём и единицу в карточке работы');if(raw!==''&&(!Number.isFinite(+raw)||+raw<0))throw Error('Объём — число ≥ 0');window.GPR_WORKSPACE.putFact(t,day,raw,isoOf(TODAY),(tasks[id]._m?.pct||0)*100);if(day<=isoOf(TODAY))t.closed=window.GPR_WORKSPACE.done(t)>=t.vol;if(!await saveTask(t,'Дневной факт сохранён'))throw Error('Факт не сохранён. Проверьте сообщение об ошибке.');}
 function selectionMetricRows(){return filtered(false,S,true).map(t=>({id:t.id,name:t.name,milestone:!!t.ms,start:startOf(t,S[t.id])==null?null:isoOf(startOf(t,S[t.id])),finish:finishOf(t,S[t.id])==null?null:isoOf(finishOf(t,S[t.id])),baseStart:baseline.items[t.id]?.[0],baseFinish:baseline.items[t.id]?.[1],progress:100*t._m.pct,duration:t.dur}));}
 function renderSelectionMetrics(){window.GPR_WORKSPACE.renderMetrics(selectionMetricRows(),{id:store.scheduleId,asOf:isoOf(TODAY),historyStart:baseline.historyStart||'2026-11-17',getHistory:d=>cuts.state(d)});}
@@ -809,7 +845,7 @@ function facadePrintRows(){const data=cutState&&facadeView==='cut'?cutState:snap
 function facadePrintOptions(){return{span:$('printScale').value==='fit'?dn($('printEnd').value)-dn($('printStart').value)+1:+$('printScale').value,mode:window.GPR_WORKSPACE.facts()?'facts':facadeView==='cut'?'cut':'gantt',showLinks:$('printLinks').checked,...window.GPR_WORKSPACE.printOptions(settings.title),date:fmt(dn($('cutDate').value)),baseline:baseline.date||'не задан',today:isoOf(TODAY),paper:$('paper').value,start:$('printStart').value,end:$('printEnd').value};}
 function estimatePrint(){try{const rows=facadePrintRows(),o=facadePrintOptions();$('printEstimate').textContent=window.GPR_WORKSPACE.pageEstimate(rows,o);}catch(e){$('printEstimate').textContent=e.message;}}
 window.GPR_WORKSPACE.mount(document.querySelector('.top'),render);window.GPR_WORKSPACE.printControls();
-$('bPrint').onclick=()=>{if(cuts.active){cuts.print();return;}window.GPR_WORKSPACE.configurePrint({mode:window.GPR_WORKSPACE.facts()?'facts':facadeView==='cut'?'cut':'gantt',context:true,quantityAvailable:Object.values(tasks).some(t=>t.vol>0),profile:'facade'});$('printScaleLabel').hidden=facadeView==='cut';compute();if(facadeView==='cut'&&cutState===false){toast('Нет сохранённого состояния для печати.');return;}const selected=filtered(false).map(t=>S[t.id]).filter(Boolean);if(!selected.length){toast('Нет работ со сроками для печати.');return;}$('printStart').value=$('facadeRangeStart').value||isoOf(facadePeriod()?.start??($('lookAhead').value?dn($('cutDate').value):Math.min(...selected.map(t=>t.s))));$('printEnd').value=isoOf(facadePeriod()?.finish??($('lookAhead').value?dn($('cutDate').value)+ +$('lookAhead').value-1:Math.max(...selected.map(t=>t.f))));estimatePrint();$('printDialog').showModal();};$('printDialog').addEventListener('change',estimatePrint);
+$('bPrint').onclick=async()=>{await inlineEdits.flush();if(cuts.active){cuts.print();return;}window.GPR_WORKSPACE.configurePrint({mode:window.GPR_WORKSPACE.facts()?'facts':facadeView==='cut'?'cut':'gantt',context:true,quantityAvailable:Object.values(tasks).some(t=>t.vol>0),profile:'facade'});$('printScaleLabel').hidden=facadeView==='cut';compute();if(facadeView==='cut'&&cutState===false){toast('Нет сохранённого состояния для печати.');return;}const selected=filtered(false).map(t=>S[t.id]).filter(Boolean);if(!selected.length){toast('Нет работ со сроками для печати.');return;}$('printStart').value=$('facadeRangeStart').value||isoOf(facadePeriod()?.start??($('lookAhead').value?dn($('cutDate').value):Math.min(...selected.map(t=>t.s))));$('printEnd').value=isoOf(facadePeriod()?.finish??($('lookAhead').value?dn($('cutDate').value)+ +$('lookAhead').value-1:Math.max(...selected.map(t=>t.f))));estimatePrint();$('printDialog').showModal();};$('printDialog').addEventListener('change',estimatePrint);
 $('doPrint').onclick=async()=>{const button=$('doPrint');button.disabled=true;button.textContent='Подготовка…';try{await new Promise(resolve=>setTimeout(resolve,0));window.GPR_REPORT.preview(document,facadePrintRows(),facadePrintOptions());$('printDialog').close();}catch(e){toast(e.message);}finally{button.disabled=false;button.textContent='Открыть печать';}};
 // ---------- optional Sunday allowance ----------
 $('bSundays').onclick=()=>{if(dirty){toast('Сначала сохраните или закройте карточку.');return;}compute();const list=filtered(false),plans=list.map(t=>({...window.GPR_FACADE_OPTIONS.proposal(t,S[t.id],t._m.complete),start:S[t.id]?.s,finish:S[t.id]?.f,task:t}));$('modal').className='modal sunday-modal';$('modal').innerHTML=`<div class="dh"><h2>Воскресенья в текущей выборке</h2><button class="x" id="sundayClose">✕</button></div><div class="db"><p>Расчёт по текущему интервалу каждой работы, включая начало и окончание. Можно добавить найденное количество воскресений к длительности. После применения связанные сроки пересчитаются. Повторно уже применённая прибавка не предлагается.</p><table class="sunday-table"><thead><tr><th></th><th>Работа</th><th>Сейчас, дн.</th><th>Воскресений</th><th>Предложение, дн.</th></tr></thead><tbody>${plans.map(p=>`<tr><td><input type="checkbox" data-sunday="${esc(p.id)}" ${canWrite&&p.eligible?'checked':'disabled'}></td><td>${esc(p.task.name)}${p.reason?`<small>${esc(p.reason)}</small>`:''}</td><td>${p.duration}</td><td>${p.count}</td><td>${p.eligible?p.proposed:'—'}</td></tr>`).join('')}</tbody></table></div><div class="df"><button class="btn" id="sundayCancel">Закрыть</button>${canWrite?'<button class="btn dark" id="sundayApply">Применить выбранные</button>':''}<span id="sundayStatus" role="status"></span></div>`;$('modalBg').style.display='flex';const close=()=>{$('modalBg').style.display='none';$('modal').className='modal';};$('sundayClose').onclick=$('sundayCancel').onclick=close;if(!canWrite)return;$('sundayApply').onclick=async()=>{const selected=[...document.querySelectorAll('[data-sunday]:checked')].map(x=>plans.find(p=>p.id===x.dataset.sunday)).filter(p=>p?.eligible);if(!selected.length){$('sundayStatus').textContent='Выберите работы';return;}const button=$('sundayApply');button.disabled=true;let saved=0;try{for(const p of selected){const current=tasks[p.id];if(!current||current.dur!==p.duration)throw Error('Длительность изменилась. Откройте расчёт заново.');const next=clone(current);next.dur=p.proposed;next.sundayAdjustment={baseDuration:p.duration,added:p.count,appliedDuration:p.proposed,sourceStart:isoOf(p.start),sourceFinish:isoOf(p.finish),at:new Date().toISOString()};await db.collection('tasks').doc(next.id).set(next);saved++;$('sundayStatus').textContent=`Сохранено ${saved} из ${selected.length}`;}close();toast(`Воскресенья добавлены: ${saved} работ`);}catch(e){$('sundayStatus').textContent=`Сохранено ${saved} из ${selected.length}. ${e.message}`;}finally{button.disabled=false;}};};
@@ -866,6 +902,11 @@ function makeServerDb(){
 }
 db=makeServerDb();
 async function loadSchedule(id){
+  await inlineEdits.flush();
+  if(id!==store.scheduleId&&inlineEdits.entries.size){
+   if(!confirm('В таблице есть несохранённые значения. Переключить график без них?')){$('scheduleSelect').value=store.scheduleId;return;}
+   inlineEdits.entries.clear();
+  }
   const route=await window.GPR_CUTS.scheduleUrl(client,id);if(route.startsWith('mockup.html')){location.href=route;return;}
   if(loadingSchedule)return;
   if(store.writing)throw Error('Дождитесь завершения сохранения.');

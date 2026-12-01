@@ -8,3 +8,12 @@ test('Labels are escaped as text',()=>{const bad=tasks.concat({id:'d',parent:'g'
 test('Missing existing predecessor is retained instead of silently selecting a different task',()=>{const result=P.options(tasks,'a','deleted-id','двери');const {document}=parseHTML('<select>'+result.html+'</select>');assert.equal(document.querySelector('option[selected]').getAttribute('value'),'deleted-id');assert(document.querySelector('option[selected]').textContent.includes('отсутствует'));});
 test('Flat future schedules search by location and retain numbering with hidden tasks',()=>{const data=[{id:'a',num:10,name:'Монтаж',building:'ГК',block:2,floor:0,zone:'Захватка 7',order:2},{id:'b',num:20,name:'Монтаж',building:'ГК',block:1,floor:3,order:1}];assert.equal(P.options(data,'b',null,'захватка 7').count,1);assert.equal(P.options(data,'b',null,'этаж 0').count,1);const print=global.GPR_REPORT.dependencyRows([data[0]],data);assert.equal(print[0].reportNumber,P.catalog(data).numbers.get('a'));});
 test('Facade predecessor catalog groups by stage and follows graph task order',()=>{const fs=require('node:fs'),vm=require('node:vm'),s=fs.readFileSync(__dirname+'/app.js','utf8'),code=s.slice(s.indexOf('function facadePickerRows(){'),s.indexOf('function renderDrawer(){'));const ctx={settings:{title:'Фасады'},stages:{s1:{id:'s1',short:'Этап 1',order:1},s2:{id:'s2',short:'Этап 2',order:2}},tasks:{b:{id:'b',num:20,name:'Двери',stage:'s2',order:2},a:{id:'a',num:10,name:'Монтаж',stage:'s1',order:1}},sortTasks:xs=>xs.sort((a,b)=>a.order-b.order),window:{GPR_TASK_PICKER:P}};vm.runInNewContext(code+';result=facadePickerRows();',ctx);assert.deepEqual(P.catalog(ctx.result).rows.map(t=>t.id),['a','b']);assert.equal(P.options(ctx.result,'a','b','этап 2').count,1);});
+
+test('An exact prefixed work number comes before partial matches and the existing link',()=>{
+ const rows=[{id:'p',num:1760,name:'Частичное совпадение'},{id:'exact',num:176,name:'Точное совпадение'},{id:'current',num:7,name:'Текущая связь'}];
+ const {html,first}=P.options(rows,'other','current','№176');
+ const {document}=parseHTML('<select>'+html+'</select>');
+ assert.equal(first,'exact');
+ assert.equal(document.querySelector('option').getAttribute('value'),'exact');
+ assert.equal(document.querySelector('option[selected]').getAttribute('value'),'current');
+});

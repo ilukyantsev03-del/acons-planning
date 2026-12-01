@@ -4,3 +4,6 @@
 
 #drawer .predrow:has(.pred-picker){grid-template-columns:minmax(0,1fr) minmax(0,4.75rem) minmax(0,4.25rem)}
 #drawer .predrow .pred-remove{grid-column:1/-1;justify-self:start}
+
+.inline-edit-error{display:block;color:var(--red,#a72020);font-size:11px;white-space:normal;line-height:1.15}
+input[aria-invalid=true]{outline:1px solid var(--red,#a72020)}

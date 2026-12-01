@@ -47,3 +47,11 @@ test('Contractor has an optional column in each shared schedule print mode',()=>
   assert.doesNotMatch(report.html(pages,options(false)),/>Подрядчик<|КСБ &amp; Co/);
  }
 });
+
+test('Work numbers can be hidden even in readable printouts with dependency columns',()=>{
+ for(const mode of ['gantt','cut','facts','dynamics']){
+  const html=R.html(pages([full[1]]),{...options,mode,profile:'mockup-block2',mockupReadable:true,showTaskNumbers:false,showPredecessors:true});
+  assert.doesNotMatch(html,/class="report-dependency report-number"/);
+  assert.match(html,/№ 10 · FS \+2 дн\./);
+ }
+});
