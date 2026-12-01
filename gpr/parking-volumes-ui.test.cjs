@@ -61,3 +61,20 @@ test('Printed dates are separate and optional quantity columns use recorded fact
  assert.equal(root.querySelectorAll('.pa-print-total,.pa-print-completed,.pa-print-readiness').length,0);
  assert.equal(root.querySelectorAll('thead .pa-print-date').length,4);
 });
+
+test('One sheet includes the full period and all selected work types in a single table',()=>{
+ const {document}=parseHTML('<html><head></head><body><main></main><div id="printRoot"></div></body></html>');
+ global.document=document;
+ Object.assign(P.state,{panel:'daily',kind:'all',kinds:undefined,day:'2026-11-27',span:45});
+ P.print({tasks:fixtures,asOf:'2026-11-27',canEdit:false},{
+  paper:'A3',orientation:'landscape',mode:'single',scale:120,columns:{total:true,completed:true,readiness:true}
+ });
+ const sheets=document.querySelectorAll('.parking-report');
+ assert.equal(sheets.length,1);
+ assert.equal(sheets[0].querySelectorAll('table').length,1);
+ assert.equal(sheets[0].querySelectorAll('thead th').length,53);
+ assert.deepEqual([...sheets[0].querySelectorAll('.pa-print-group th')].map(el=>el.textContent.trim()),['Бетон · м³','Устройство анкеров · шт.','Сваи · шт.']);
+ assert.equal(sheets[0].querySelector('.pa-print-group th').getAttribute('colspan'),'53');
+ assert.match(sheets[0].textContent,/27\.11\.26 — 10\.01\.27/);
+ assert.equal(document.getElementById('paPreviewScale').value,'120');
+});

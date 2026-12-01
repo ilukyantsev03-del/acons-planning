@@ -34,14 +34,14 @@ const quantityColumns={total:'Всего',completed:'Выполнено',readine
 const defaultQuantityColumns={total:true,completed:true,readiness:false};
 
 function dailyHtml(data,ctx,printColumns=null){
- const {entries,days}=data,print=!!printColumns;
+ const {entries,days,groups}=data,print=!!printColumns;
  if(!entries.length)return '<p class="pa-empty">В этом интервале нет выбранных работ. Измените дату или вид работ.</p>';
  const columns=print?Object.keys(quantityColumns).filter(key=>printColumns[key]):['total'];
  const amountHeaders=columns.map(key=>`<th class="pa-print-${key}">${print?quantityColumns[key]:'Объём'}</th>`).join('');
  const dates=print?'<th class="pa-print-date">Начало</th><th class="pa-print-date">Окончание</th>':'';
- const headings=days.map(d=>`<th class="${new Date(time(d)).getUTCDay()===0?'pa-sunday':''}">${fmt(d).slice(0,5)}
+ const headings=days.map(d=>`<th class="${new Date(time(d)).getUTCDay()===0?'pa-sunday':''}">${groups?fmt(d).slice(0,3)+'<wbr>'+fmt(d).slice(3,5):fmt(d).slice(0,5)}
   <small>${['вс','пн','вт','ср','чт','пт','сб'][new Date(time(d)).getUTCDay()]}</small></th>`).join('');
- const rows=entries.map(e=>{
+ const rowHtml=e=>{
   const task=e.t,expected=sum(Object.entries(e.daily).filter(([d])=>d<=ctx.asOf).map(([,value])=>value));
   const canEdit=!print&&ctx.canEdit&&e.known,datesText=[fmt(task.start),fmt(task.finish)];
   const workTitle=print?`<strong>${esc(task.name)}</strong>`:
@@ -70,7 +70,9 @@ function dailyHtml(data,ctx,printColumns=null){
   return `<tr class="${e.known?'':'pa-missing'}"><th>${workTitle}${place?`<small>${esc(place)}</small>`:''}${screenDates}${warnings}</th>
    ${dateCells}${values}<td class="pa-print-plan">${e.known?nf(state.remaining?e.amount:expected):'—'}</td>
    <td class="pa-print-tempo">${tempo}</td>${daily}</tr>`;
- }).join('');
+ };
+ const rows=groups?groups.map(group=>`<tr class="pa-print-group"><th scope="rowgroup" colspan="${5+columns.length+days.length}">${esc(group.label)} · ${esc(group.unit)}</th></tr>
+  ${group.entries.map(rowHtml).join('')}`).join(''):entries.map(rowHtml).join('');
  const note=print?'':'<p class="pa-note">В ячейке сверху — план, снизу — факт по дневной записи. Анкеры и сваи распределяются целыми штуками. Устройство и натяжение анкеров считаются отдельно. В режиме «Остаток» учитывается готовность на выбранную дату.</p>';
  return `<div class="pa-scroll"><table class="pa-table pa-daily"><thead><tr><th>Работа / захватка</th>
   ${dates}${amountHeaders}<th class="pa-print-plan">${state.remaining?'Остаток':'План к '+fmt(ctx.asOf)}</th>
@@ -108,7 +110,7 @@ function render(host,ctx){if(!state.day)state.day=ctx.asOf;const model=analyze(c
   drawDaily();
  }
  host.querySelectorAll('[data-pa-panel]').forEach(b=>b.onclick=()=>{state.panel=b.dataset.paPanel;redraw();});host.querySelectorAll('[data-pa-work]').forEach(b=>b.onclick=()=>ctx.openTask?.(b.dataset.paWork));host.querySelector('#paPrint').onclick=()=>openPrint(ctx);for(const [id,key]of [['paFoundationRate','foundationRate'],['paAboveRate','aboveRate']]){const el=host.querySelector('#'+id);if(el)el.onchange=()=>{if(!Number.isFinite(+el.value)||+el.value<=0){el.value=state[key];return;}state[key]=+el.value;redraw();};}if(picker){host.querySelector('#paDay').onchange=e=>{if(Number.isFinite(time(e.target.value))){state.day=e.target.value;redraw();}};host.querySelector('#paSpan').onchange=e=>{state.span=+e.target.value;redraw();};host.querySelector('#paRemaining').onchange=e=>{state.remaining=e.target.checked;redraw();};for(const [id,sign]of [['paPrev',-1],['paNext',1]])host.querySelector('#'+id).onclick=()=>{state.day=stamp(time(state.day)+sign*state.span*DAY);redraw();};}}
-let dailyPrintSettings={paper:'A3',orientation:'landscape',days:14,columns:defaultQuantityColumns};
+let dailyPrintSettings={paper:'A3',orientation:'landscape',mode:'paged',scale:100,days:14,columns:defaultQuantityColumns};
 
 function sheetLayout(settings){
  const paper=settings.paper==='A4'?'A4':'A3';
@@ -118,8 +120,25 @@ function sheetLayout(settings){
  return {
   paper,orientation,days,
   width:landscape?(paper==='A3'?400:277):(paper==='A3'?277:190),
+  height:landscape?(paper==='A3'?277:190):(paper==='A3'?400:277),
   rows:landscape&&paper==='A4'?6:8
  };
+}
+
+function sheetScale(value){return Math.max(40,Math.min(150,Number(value)||100));}
+function fitSheets(rootEl,layout,requested){
+ const sheets=[...rootEl.querySelectorAll('.parking-report')];
+ let low=0,high=requested/100;
+ for(let pass=0;pass<9;pass++){
+  const zoom=pass===0?high:(low+high)/2;
+  for(const sheet of sheets)sheet.style.setProperty('--pa-print-scale',zoom);
+  const fits=sheets.every(sheet=>sheet.getBoundingClientRect().height<=sheet.offsetWidth/layout.width*(layout.height-1));
+  if(fits){low=zoom;if(pass===0)break;}
+  else high=zoom;
+ }
+ const scale=Math.floor(low*100);
+ for(const sheet of sheets)sheet.style.setProperty('--pa-print-scale',scale/100);
+ return scale;
 }
 
 function openPrint(ctx){
@@ -132,7 +151,9 @@ function openPrint(ctx){
   <h2>Параметры листа</h2>
   <label>Формат <select name="paper"><option>A3</option><option>A4</option></select></label>
   <label>Ориентация <select name="orientation"><option value="landscape">Альбомная</option><option value="portrait">Книжная</option></select></label>
+  <label>Компоновка <select name="mode"><option value="paged">Разбить на листы</option><option value="single">Весь период на одном листе</option></select></label>
   <label>Дней на листе <select name="days"></select></label>
+  <label>Масштаб <input name="scale" type="range" min="40" max="150" step="5"><output data-scale></output></label>
   <fieldset><legend>Столбцы печатной таблицы</legend>
    ${Object.entries(quantityColumns).map(([key,label])=>`<label><input type="checkbox" name="${key}" ${dailyPrintSettings.columns[key]?'checked':''}> ${label}</label>`).join('')}
   </fieldset>
@@ -141,7 +162,14 @@ function openPrint(ctx){
  </form>`;
  doc.body.append(dialog);
  const form=dialog.querySelector('form'),paper=form.querySelector('[name="paper"]'),
-  orientation=form.querySelector('[name="orientation"]'),days=form.querySelector('[name="days"]');
+  orientation=form.querySelector('[name="orientation"]'),days=form.querySelector('[name="days"]'),
+  mode=form.querySelector('[name="mode"]'),scale=form.querySelector('[name="scale"]');
+ mode.value=dailyPrintSettings.mode;
+ scale.value=sheetScale(dailyPrintSettings.scale);
+ scale.oninput=()=>{form.querySelector('[data-scale]').textContent=scale.value+'%';};
+ scale.oninput();
+ mode.onchange=()=>{days.disabled=mode.value==='single';days.closest('label').hidden=days.disabled;};
+ mode.onchange();
  paper.value=dailyPrintSettings.paper;
  orientation.value=dailyPrintSettings.orientation;
  const syncDays=(preferred)=>{
@@ -157,7 +185,7 @@ function openPrint(ctx){
  form.onsubmit=e=>{
   e.preventDefault();
   const columns=Object.fromEntries(Object.keys(quantityColumns).map(key=>[key,form.querySelector('[name="'+key+'"]').checked]));
-  dailyPrintSettings={paper:paper.value,orientation:orientation.value,days:Number(days.value),columns};
+  dailyPrintSettings={paper:paper.value,orientation:orientation.value,mode:mode.value,scale:sheetScale(scale.value),days:Number(days.value),columns};
   close();
   print(ctx,dailyPrintSettings);
  };
@@ -167,9 +195,14 @@ function openPrint(ctx){
 function print(ctx,settings=dailyPrintSettings){
  const doc=root.document,summary=state.panel==='summary',layout=sheetLayout(summary?{}:settings),chunks=[];
  const daysPerSheet=layout.days.includes(settings.days)?settings.days:layout.days.at(-1);
+ const single=!summary&&settings.mode==='single';
  if(summary){
   const model=analyze(ctx.tasks,{...state,remaining:false,asOf:ctx.asOf,progress:ctx.progress});
   chunks.push(intervalHtml(model)+monthlyHtml(model)+monthlyHtml(model,true));
+ }else if(single){
+  const daily=dailyData(ctx.tasks,ctx),groups=dailyGroups(daily);
+  if(groups.length)chunks.push(`<h2 class="pa-kind-heading">Период <small>${fmt(daily.start)} — ${fmt(daily.end)}</small></h2>`+
+   dailyHtml({...daily,groups},ctx,settings.columns||defaultQuantityColumns));
  }else for(const group of dailyGroups(dailyData(ctx.tasks,ctx))){
   for(let d=0;d<group.days.length;d+=daysPerSheet){
    const days=group.days.slice(d,d+daysPerSheet);
@@ -184,9 +217,10 @@ function print(ctx,settings=dailyPrintSettings){
  const title=summary?'Объёмы и ресурсы':'План / факт по дням';
  const orientationLabel=layout.orientation==='landscape'?'альбомная':'книжная';
  rootEl.innerHTML=`<div class="report-actions"><b>Паркинг · ${title} · ${layout.paper} · ${orientationLabel} · Листов: ${chunks.length}</b>
-  ${summary?'':'<button type="button" class="btn" id="paSheetSettings">Параметры листа</button>'}
+  ${summary?'':`<label class="report-width-control">Масштаб <input id="paPreviewScale" type="range" min="40" max="150" step="5" value="${sheetScale(settings.scale)}"><output id="paPreviewScaleValue"></output></label>
+   <button type="button" class="btn" id="paSheetSettings">Параметры листа</button>`}
   <button type="button" class="btn dark" id="paPrintNow">Печать / Сохранить PDF</button>
-  <button type="button" class="btn" id="paPrintClose">Закрыть</button></div>`+chunks.map((body,i)=>`<section class="report-page parking-report"
+  <button type="button" class="btn" id="paPrintClose">Закрыть</button></div>`+chunks.map((body,i)=>`<section class="report-page parking-report${single?' pa-single-sheet':''}${summary?'':' pa-daily-sheet'}"
    data-paper="${layout.paper}" style="width:${layout.width}mm">
    <header><h1>Многоуровневый паркинг · ${title}</h1><span>Состояние на ${fmt(ctx.asOf)}</span></header>
    ${body}<footer><span>Воскресенье — выходной. Расчёт по текущим срокам и заполненным объёмам.</span><span>Лист ${i+1} из ${chunks.length}</span></footer>
@@ -198,7 +232,18 @@ function print(ctx,settings=dailyPrintSettings){
  rootEl.dataset.links=rootEl.dataset.fit=rootEl.dataset.fillHeight='0';
  doc.body.classList.add('report-preview');
  rootEl.scrollTop=0;
- if(!summary)doc.getElementById('paSheetSettings').onclick=()=>openPrint(ctx);
+ if(!summary){
+  const slider=doc.getElementById('paPreviewScale'),output=doc.getElementById('paPreviewScaleValue');
+  const applyScale=()=>{
+   if(!rootEl.getBoundingClientRect)return;
+   const requested=sheetScale(slider.value),applied=fitSheets(rootEl,layout,requested);
+   dailyPrintSettings.scale=requested;
+   output.textContent=applied===requested?requested+'%':applied+'% · по размеру листа';
+  };
+  slider.oninput=applyScale;
+  applyScale();
+  doc.getElementById('paSheetSettings').onclick=()=>openPrint(ctx);
+ }
  doc.getElementById('paPrintNow').onclick=()=>root.print();
  doc.getElementById('paPrintClose').onclick=()=>root.GPR_REPORT.close(doc);
 }
