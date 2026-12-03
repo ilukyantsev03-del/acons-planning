@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Прогноз · LIV Planning</title><link rel="stylesheet" href="forecast.css?v=1"></head>
+<body><main>
+<header><div><a href="index.html">← Графики</a><h1>Прогноз работ</h1></div><div class="actions"><label>Лист <select id="paper"><option>A3</option><option>A4</option></select></label><button id="print" class="primary">Печать / PDF</button></div></header>
+<form id="inputs"><div class="fields">
+<label>Название сценария<input name="title" value="Устройство камер"></label>
+<label>Дата начала<input name="start" type="date" required></label>
+<label>Общее количество / объём<input name="quantity" type="number" step="any" min="0.001" value="38"></label>
+<label>Объём одной позиции<input name="lot" type="number" step="any" min="0.001" value="1"></label>
+<label>Единица<input name="unit" value="камер"></label>
+<label>Потоки<input name="flows" type="number" min="1" max="20" value="2"></label>
+<label>Расчёт длительности<select name="basis"><option value="duration">По длительности</option><option value="rate">По выработке</option></select></label>
+<label id="durationField">Дней на позицию<input name="duration" type="number" min="1" max="365" value="17"></label>
+<label id="rateField" hidden>Объём за день на поток<input name="rate" type="number" min="0.001" step="any" value="1"></label>
+<label>Следующая позиция<select name="transition"><option value="start">От начала предыдущей</option><option value="finish">После окончания предыдущей</option></select></label>
+<label>Интервал запуска, дней<input name="gap" type="number" min="0" max="365" value="7"></label>
+<label>Сдвиг между потоками, дней<input name="stagger" type="number" min="0" max="365" value="0"></label>
+<label>Календарь<select name="calendar"><option value="all">Все дни</option><option value="six">Без воскресений</option><option value="weekdays">Пн–Пт</option></select></label>
+<label>Лимит одновременных фронтов<input name="capacity" type="number" min="1" placeholder="Без лимита"></label>
+</div></form>
+<div class="actions scenario"><button id="save">Сохранить вариант</button><select id="saved" aria-label="Сохранённые варианты"><option value="">Сохранённые варианты</option></select><button id="open">Открыть</button><button id="compare">Сравнить с текущим</button><span id="scenarioStatus" role="status"></span></div>
+<p id="error" role="alert" hidden></p>
+<section class="report" id="report" hidden><h2 id="reportTitle"></h2><p id="assumptions"></p><div id="kpis"></div>
+<table id="comparison" hidden></table>
+<h2>Диаграмма Ганта</h2><div class="actions no-print"><label>Шкала <select id="scale"><option value="fit">Весь период</option><option value="detail">Подробно</option></select></label></div>
+<div class="scroll"><div id="gantt"></div></div></section>
+<section class="detail" id="detail">
+<h2>Работы внутри позиции</h2><div class="actions no-print"><label>Позиция <select id="job"></select></label>
+<button id="addStep">Добавить строку</button><button id="sample">Пример на 17 дней</button><label class="file">Импорт Excel / CSV<input id="file" type="file" accept=".xlsx,.xls,.csv,.tsv"></label>
+<label class="inline"><input id="printDetail" type="checkbox" checked> Печатать раскладку</label></div>
+<p id="importStatus" role="status">Введите значения в нужные дни или загрузите таблицу с работами и номерами дней.</p><div id="matrix"></div>
+</section>
+</main><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script><script src="forecast-core.js?v=1" defer></script><script src="forecast.js?v=1" defer></script></body></html>
