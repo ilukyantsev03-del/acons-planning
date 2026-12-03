@@ -45,3 +45,67 @@ th{background:#e5eef7}th:first-child{text-align:left}
  .only-print{display:block}.matrix{min-width:0;margin-bottom:4mm}.matrix th:first-child{width:55mm}.matrix th,.matrix td{min-width:0;font-size:8pt;overflow-wrap:anywhere}
  thead{display:table-header-group}tr{break-inside:avoid}
 }
+
+/* The date columns and the lanes share the same row geometry. */
+#gantt{min-width:800px}
+.g-row{grid-template-columns:104px 96px 96px minmax(0,1fr)}
+.g-row>div:nth-child(2),.g-row>div:nth-child(3){border-right:1px solid #c9d6e2}
+.g-date-heading{align-content:center;text-align:center;padding:4px;font-size:12px}
+.g-dates{padding:3px 4px;text-align:center}
+.g-dates time{display:block;height:16px;line-height:16px;font-size:11px;font-weight:600;white-space:nowrap}
+.month-scale,.time{position:relative;overflow:hidden}
+.month-scale{height:20px;border-bottom:1px solid #c9d6e2}
+.month-scale span{position:absolute;height:100%;padding:3px 4px;font-size:11px;white-space:nowrap;overflow:hidden;border-left:1px solid #b1c3d6}
+.time{height:33px}
+.time span{top:3px;white-space:nowrap;font-size:11px}
+.time span small{margin-top:1px;font-size:9px}
+.time .time-end{transform:translateX(-100%);padding:0 4px 0 0;text-align:right}
+.lanes{position:relative;background-image:none;overflow:hidden}
+.time-grid{position:absolute;inset:0;pointer-events:none}
+.time-grid i{position:absolute;inset-block:0;border-left:1px solid #d5dfe9}
+.time-grid .month-line{border-color:#9eb2c7}
+.matrix textarea{display:block;width:100%;min-height:1.55em;resize:none;overflow:hidden;font:inherit;color:inherit;background:transparent;border:0;padding:2px;box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.3}
+.matrix textarea:focus{outline:2px solid #4287b6}
+.matrix th:first-child{width:clamp(240px,25vw,370px);min-width:240px;overflow-wrap:anywhere;white-space:pre-wrap}
+
+#forecastPreview{inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#dce5ef;color:#16283b;overflow:auto}
+.preview-tools{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;position:sticky;top:0;z-index:2;background:white;padding:10px 16px;border-bottom:1px solid #b9c9d9}
+.preview-tools label{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.preview-tools input[type=range]{width:90px;padding:0}
+.preview-tools output{min-width:32px;text-align:right}
+#previewSheets{padding:14px;zoom:var(--preview-zoom,1)}
+.forecast-sheet{position:relative;box-sizing:border-box;width:var(--sheet-width);height:var(--sheet-height);padding:4mm 4mm 11mm;margin:0 auto 12mm;background:white;color:#16283b;box-shadow:0 3px 12px #253c5752;font-size:calc(10pt * var(--print-font));overflow:hidden}
+.forecast-sheet h2,.forecast-sheet h3{margin:0 0 2mm;line-height:1.15}
+.forecast-sheet h2{font-size:calc(16pt * var(--print-font))}
+.forecast-sheet h3{font-size:calc(12pt * var(--print-font));margin-top:2mm}
+.forecast-sheet p{margin:0 0 2mm;font-size:inherit}
+.forecast-sheet .sheet-kpis{display:flex;flex-wrap:wrap;margin:2mm 0 3mm;gap:2mm}
+.forecast-sheet .sheet-kpis div{flex:1;padding:2mm;background:#edf4fa;border-radius:4px}
+.forecast-sheet .sheet-kpis strong{display:block;margin-top:3px}
+.forecast-sheet .sheet-comparison{margin-bottom:2mm;font-size:inherit}
+.forecast-sheet footer{position:absolute;bottom:3mm;left:4mm;right:4mm;border-top:1px solid #c8d6e4;padding-top:1mm;text-align:right;color:#53677b;font-size:8pt}
+.sheet-gantt{border:1px solid #c9d6e2}
+.forecast-sheet .g-row{grid-template-columns:calc(var(--print-table-width) * .34) calc(var(--print-table-width) * .33) calc(var(--print-table-width) * .33) minmax(0,1fr)}
+.forecast-sheet .g-head>div{background:#e2edf7}
+.forecast-sheet .launch,.forecast-sheet .g-date-heading,.forecast-sheet .g-dates time{font-size:calc(8pt * var(--print-font))}
+.forecast-sheet .launch{padding:calc(1.05mm * var(--print-rows)) 2mm}
+.forecast-sheet .lanes,.forecast-sheet .g-dates{padding-block:calc(.7mm * var(--print-rows))}
+.forecast-sheet .lane,.forecast-sheet .g-dates time{height:calc(3.9mm * var(--print-rows));line-height:calc(3.9mm * var(--print-rows))}
+.forecast-sheet .bar{height:calc(3.45mm * var(--print-rows));font-size:calc(7pt * var(--print-font));line-height:calc(3.45mm * var(--print-rows));cursor:default}
+.forecast-sheet .month-scale span,.forecast-sheet .time span{font-size:calc(8pt * var(--print-font))}
+.forecast-sheet .time span small{font-size:calc(6pt * var(--print-font))}
+.forecast-sheet .time{height:calc(7.5mm * var(--print-font))}
+.forecast-sheet .month-scale{height:calc(4.5mm * var(--print-font))}
+ .sheet-stretched .g-dates,.sheet-stretched .lanes{align-content:center}
+.sheet-detail{margin-top:3mm}
+.forecast-sheet .matrix{min-width:0;font-size:calc(8.5pt * var(--print-font))}
+.forecast-sheet .matrix th,.forecast-sheet .matrix td{min-width:0;padding:calc(1.1mm * var(--print-detail-rows)) .6mm;font-size:inherit}
+.forecast-sheet .matrix th:first-child{width:var(--print-table-width);min-width:0}
+@media print{
+ body:has(#forecastPreview[open])>main,body:has(#forecastPreview[open]) .preview-tools{display:none!important}
+ #forecastPreview[open]{position:static;inset:auto;width:auto;height:auto;max-height:none;overflow:visible;background:white}
+ #forecastPreview[open]::backdrop{display:none}
+ #previewSheets{padding:0;zoom:1!important}
+ #forecastPreview .forecast-sheet{box-shadow:none;margin:0;break-inside:avoid;break-after:page}
+ #forecastPreview .forecast-sheet:last-child{break-after:auto}
+}

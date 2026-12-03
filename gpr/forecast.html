@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Прогноз · LIV Planning</title><link rel="stylesheet" href="forecast.css?v=1"></head>
+<title>Прогноз · LIV Planning</title><link rel="stylesheet" href="forecast.css?v=2"></head>
 <body><main>
-<header><div><a href="index.html">← Графики</a><h1>Прогноз работ</h1></div><div class="actions"><label>Лист <select id="paper"><option>A3</option><option>A4</option></select></label><button id="print" class="primary">Печать / PDF</button></div></header>
+<header><div><a href="index.html">← Графики</a><h1>Прогноз работ</h1></div><div class="actions"><label>Лист <select id="paper"><option>A3</option><option>A4</option></select></label><button id="print" class="primary">Предпросмотр печати</button></div></header>
 <form id="inputs"><div class="fields">
 <label>Название сценария<input name="title" value="Устройство камер"></label>
 <label>Дата начала<input name="start" type="date" required></label>
@@ -31,4 +31,21 @@
 <label class="inline"><input id="printDetail" type="checkbox" checked> Печатать раскладку</label></div>
 <p id="importStatus" role="status">Введите значения в нужные дни или загрузите таблицу с работами и номерами дней.</p><div id="matrix"></div>
 </section>
-</main><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script><script src="forecast-core.js?v=1" defer></script><script src="forecast.js?v=1" defer></script></body></html>
+</main>
+<dialog id="forecastPreview" aria-label="Предпросмотр печати прогноза">
+ <div class="preview-tools">
+  <strong id="previewCount" aria-live="polite">Предпросмотр</strong>
+  <label>Лист <select id="previewPaper"><option>A3</option><option>A4</option></select></label>
+  <label>Раскладка <select id="previewLayout"><option value="auto">На том же листе, если влезает</option><option value="separate">С нового листа</option><option value="none">Не печатать</option></select></label>
+  <label>Шрифт <input id="previewFont" type="range" min="75" max="140" step="5" value="100"><output for="previewFont">100%</output></label>
+  <label>Строки Ганта <input id="previewRows" type="range" min="75" max="150" step="5" value="100"><output for="previewRows">100%</output></label>
+  <label>Строки этапов <input id="previewDetailRows" type="range" min="75" max="200" step="5" value="100"><output for="previewDetailRows">100%</output></label>
+  <label><input id="previewFillGantt" type="checkbox"> Заполнить высоту Гантом</label>
+  <label><input id="previewFillDetail" type="checkbox"> Заполнить высоту этапами</label>
+  <label>Ширина таблицы <input id="previewWidth" type="range" min="22" max="48" step="1" value="30"><output for="previewWidth">30%</output></label>
+  <label>Масштаб просмотра <input id="previewZoom" type="range" min="40" max="120" step="5" value="75"><output for="previewZoom">75%</output></label>
+  <button id="previewPrint" class="primary" type="button">Печать / Сохранить PDF</button>
+  <button id="previewClose" type="button">Закрыть</button>
+ </div>
+ <div id="previewSheets"></div>
+</dialog><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script><script src="forecast-core.js?v=2" defer></script><script src="forecast.js?v=2" defer></script></body></html>

@@ -35,18 +35,38 @@
   selected=selectedJob().number;$('job').value=selected;renderMatrix();
   renderComparison(input);
  }
+ const monthFormat=new Intl.DateTimeFormat('ru-RU',{timeZone:'UTC',month:'short',year:'numeric'});
  function renderGantt(input){
-  const horizon=current.finish+1,detail=$('scale').value==='detail',width=detail?Math.min(7500,Math.max(800,horizon*13)):0;
-  const target=horizon/12,tick=[1,2,3,7,14,30,60,90,180,365,730,1460,3650].find(n=>n>=target)||Math.ceil(target);
+  const horizon=current.finish+1,detail=$('scale').value==='detail';
+  const ticks=detail&&horizon<=60?1:[1,2,3,7,14,30,60,90,180,365,730,1460,3650].find(n=>n>=horizon/(detail?25:12))||Math.ceil(horizon/10);
   const rows=new Map();
   for(const job of current.jobs){
    if(!rows.has(job.sequence))rows.set(job.sequence,[]);
    rows.get(job.sequence).push(job);
   }
-  const header=Array.from({length:Math.ceil(horizon/tick)},(_,i)=>`<span style="left:${i*tick/horizon*100}%">${i*tick+1}</span>`).join('');
-  const html=[...rows].map(([seq,jobs])=>`<div class="g-row"><div class="launch">${seq}-й запуск<small>№ ${jobs.map(j=>j.number).join(', ')}</small></div><div class="lanes" style="--step:${tick/horizon*100}%">${jobs.map(j=>`<div class="lane"><button class="bar" data-job="${j.number}" style="left:${j.start.offset/horizon*100}%;width:${(j.finish.offset-j.start.offset+1)/horizon*100}%;--color:hsl(${210-j.flow*15%180} 64% ${j.flow%2?40:35}%)" title="Поток ${j.flow} · ${dates(j.start.date)} — ${dates(j.finish.date)}">№ ${j.number}</button></div>`).join('')}</div></div>`).join('');
-  $('gantt').style.minWidth=width?width+'px':'';
-  $('gantt').innerHTML=`<div class="g-row g-head"><div class="launch">Позиции</div><div class="time">${header}</div></div>${html}`;
+  const offsets=[0];
+  for(let day=ticks;day<horizon-1;day+=ticks){
+   if(horizon-1-day>=Math.max(1,Math.floor(ticks/2)))offsets.push(day);
+  }
+  if(horizon>1)offsets.push(horizon-1);
+  const columns=offsets.map((day,i)=>{
+   const last=i===offsets.length-1&&i>0,when=dateAt(input.start,day);
+   return `<span class="time-tick${last?' time-end':''}" style="left:${last?100:day/horizon*100}%" title="${dateFormat.format(when)} · день ${day+1}"><b>${shortDate.format(when)}</b><small>${day+1}-й день</small></span>`;
+  }).join('');
+  const months=[],monthOffsets=[];
+  for(let day=0;day<horizon;){
+   const date=dateAt(input.start,day);
+   const end=Math.min(horizon,day+Math.round((Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,1)-date.getTime())/86400000));
+   months.push(`<span style="left:${day/horizon*100}%;width:${(end-day)/horizon*100}%" title="${esc(monthFormat.format(date))}">${esc(monthFormat.format(date))}</span>`);
+   if(day)monthOffsets.push(day);
+   day=end;
+  }
+  const grid=offsets.slice(1,-1).map(d=>`<i style="left:${d/horizon*100}%"></i>`).concat(
+   monthOffsets.map(d=>`<i class="month-line" style="left:${d/horizon*100}%"></i>`)).join('');
+  const dateCell=(job,edge)=>`<time datetime="${job[edge].date}" title="${dates(job[edge].date)}">${dates(job[edge].date)}</time>`;
+  const html=[...rows].map(([seq,jobs])=>`<div class="g-row"><div class="launch">${seq}-й запуск<small>№ ${jobs.map(j=>j.number).join(', ')}</small></div><div class="g-dates">${jobs.map(j=>dateCell(j,'start')).join('')}</div><div class="g-dates">${jobs.map(j=>dateCell(j,'finish')).join('')}</div><div class="lanes"><div class="time-grid" aria-hidden="true">${grid}</div>${jobs.map(j=>`<div class="lane"><button class="bar" data-job="${j.number}" style="left:${j.start.offset/horizon*100}%;width:${(j.finish.offset-j.start.offset+1)/horizon*100}%;--color:hsl(${210-j.flow*15%180} 64% ${j.flow%2?40:35}%)" title="Поток ${j.flow} · ${dates(j.start.date)} — ${dates(j.finish.date)}">№ ${j.number}</button></div>`).join('')}</div></div>`).join('');
+  $('gantt').style.minWidth=detail?Math.min(7500,Math.max(980,horizon*54))+'px':'';
+  $('gantt').innerHTML=`<div class="g-row g-head"><div class="launch">Позиции</div><div class="g-date-heading">Начало</div><div class="g-date-heading">Окончание</div><div><div class="month-scale">${months.join('')}</div><div class="time">${columns}</div></div></div>${html}`;
  }
  function renderComparison(input){
   const target=$('comparison');target.hidden=!comparison;
@@ -66,19 +86,21 @@
   const matrix=(from,to,editable)=>`<table class="matrix"><thead><tr><th>Наименование работ</th>${Array.from({length:to-from},(_,i)=>{
    const day=from+i,date=day<job.days?dates(current.dateFor(job.workStart+day).date,true):'—';
    return `<th${day>=job.days?' class="outside"':''}>${day+1}<small>${date}</small></th>`;
-  }).join('')}${editable?'<th></th>':''}</tr></thead><tbody>${steps.map((step,r)=>`<tr><th>${editable?`<input data-name="${r}" value="${esc(step.name)}" aria-label="Этап ${r+1}">`:esc(step.name)}</th>${Array.from({length:to-from},(_,i)=>{
+  }).join('')}${editable?'<th></th>':''}</tr></thead><tbody>${steps.map((step,r)=>`<tr><th>${editable?`<textarea data-name="${r}" rows="1" maxlength="240" aria-label="Этап ${r+1}">${esc(step.name)}</textarea>`:esc(step.name)}</th>${Array.from({length:to-from},(_,i)=>{
    const c=from+i,value=step.values[c]||'';
    return `<td class="${value?'active':''} ${c>=job.days?'outside':''}">${editable?`<input data-cell="${r},${c}" value="${esc(value)}" aria-label="Этап ${r+1}, день ${c+1}">`:esc(value)}</td>`;
   }).join('')}${editable?`<td><button data-remove="${r}" aria-label="Удалить этап ${r+1}">×</button></td>`:''}</tr>`).join('')}</tbody></table>`;
   const size=paper.value==='A4'?17:24;
   $('matrix').innerHTML=heading+`<div class="scroll no-print">${matrix(0,span,true)}</div><div class="only-print">${Array.from({length:Math.ceil(span/size)},(_,i)=>matrix(i*size,Math.min(span,(i+1)*size),false)).join('')}</div>`;
+  for(const name of $('matrix').querySelectorAll('[data-name]'))sizeName(name);
  }
+ function sizeName(el){el.style.height='auto';el.style.height=el.scrollHeight+'px';}
  form.oninput=render;form.onsubmit=e=>e.preventDefault();
  $('scale').onchange=()=>current&&renderGantt(read());
  $('job').onchange=e=>{selected=+e.target.value;renderMatrix();};
  $('gantt').onclick=e=>{if(e.target.dataset.job){selected=+e.target.dataset.job;$('job').value=selected;renderMatrix();$('detail').scrollIntoView();}};
  $('matrix').oninput=e=>{
-  if(e.target.dataset.name!==undefined)steps[e.target.dataset.name].name=e.target.value;
+  if(e.target.dataset.name!==undefined){steps[e.target.dataset.name].name=e.target.value;sizeName(e.target);}
   if(e.target.dataset.cell){
    const [r,c]=e.target.dataset.cell.split(',').map(Number);
    steps[r].values[c]=e.target.value;
@@ -140,12 +162,131 @@
   if(current)renderComparison(read());
  };
  $('printDetail').onchange=paper.onchange=()=>{if(current)renderMatrix();};
- $('print').onclick=()=>{
-  if(!current)return;
+ const preview=$('forecastPreview'),sheets=$('previewSheets'),previewPaper=$('previewPaper'),layout=$('previewLayout');
+ const sliders=['previewFont','previewRows','previewDetailRows','previewWidth','previewZoom'].map($);
+ const fillGantt=$('previewFillGantt'),fillDetail=$('previewFillDetail');
+ const clone=node=>{
+  const copy=node.cloneNode(true);
+  if(copy.id){copy.classList.add('sheet-'+copy.id);copy.removeAttribute('id');}
+  return copy;
+ };
+ function stretchPage(page){
+  const selector=[fillGantt.checked?'.sheet-gantt .g-row:not(.g-head)':'',fillDetail.checked?'.sheet-detail tbody tr':''].filter(Boolean).join(',');
+  if(!selector||!page.lastElementChild)return;
+  const rows=[...page.querySelectorAll(selector)];
+  if(!rows.length)return;
+  const bounds=page.getBoundingClientRect(),zoom=bounds.height/page.clientHeight;
+  const bottom=(page.lastElementChild.getBoundingClientRect().bottom-bounds.top)/zoom;
+  const extra=Math.floor((page.clientHeight-bottom-parseFloat(getComputedStyle(page).paddingBottom)-2)/rows.length);
+  if(extra<=0)return;
+  const sizes=rows.map(row=>row.getBoundingClientRect().height/zoom+extra);
+  if(rows.length)page.classList.add('sheet-stretched');
+  rows.forEach((row,i)=>{
+   row.style[row.matches('tr')?'height':'minHeight']=sizes[i]+'px';
+  });
+  if(page.scrollHeight>page.clientHeight+1){
+   page.classList.remove('sheet-stretched');
+   rows.forEach(row=>{row.style.removeProperty('height');row.style.removeProperty('min-height');});
+  }
+ }
+ function renderPreview(){
+  if(!preview.open||!current)return;
+  paper.value=previewPaper.value;
+  $('printDetail').checked=layout.value!=='none';
+  renderMatrix();
+  const a4=paper.value==='A4';
+  const [font,rows,detailRows,width,zoom]=sliders.map(slider=>{
+   slider.nextElementSibling.textContent=slider.value+'%';
+   return Number(slider.value);
+  });
+  const box={width:a4?277:400,height:a4?189:276};
+  for(const [property,value] of Object.entries({
+   '--sheet-width':box.width+'mm','--sheet-height':box.height+'mm',
+   '--print-font':font/100,'--print-rows':rows/100,'--print-detail-rows':detailRows/100,'--print-table-width':width+'%','--preview-zoom':zoom/100
+  }))sheets.style.setProperty(property,value);
   let style=$('printSize');
   if(!style){style=document.createElement('style');style.id='printSize';document.head.append(style);}
-  style.textContent='@page{size:'+(paper.value==='A4'?'A4':'A3')+' landscape;margin:10mm}';
-  renderMatrix();window.print();
+  style.textContent='@page{size:'+(a4?'A4':'A3')+' landscape;margin:10mm}';
+  sheets.replaceChildren();
+  const addPage=()=>{
+   const page=document.createElement('article');
+   page.className='forecast-sheet';sheets.append(page);return page;
+  };
+  const full=page=>page.scrollHeight>page.clientHeight+1;
+  let page=addPage();
+  const gantt=$('gantt'),ganttHeader=clone(gantt.firstElementChild);
+  const overview=continued=>{
+   const title=clone($('reportTitle'));page.append(title);
+   if(!continued){page.append(clone($('assumptions')),clone($('kpis')));if(!$('comparison').hidden)page.append(clone($('comparison')));}
+   const h=document.createElement('h3');h.textContent=continued?'Диаграмма Ганта · продолжение':'Диаграмма Ганта';
+   page.append(h);
+   const host=document.createElement('div');host.className='sheet-gantt';host.append(clone(ganttHeader));page.append(host);
+   return host;
+  };
+  let target=overview(false);
+  for(const source of [...gantt.children].slice(1)){
+   const row=clone(source);
+   target.append(row);
+   if(full(page)&&target.children.length>2){row.remove();page=addPage();target=overview(true);target.append(row);}
+  }
+  const tables=[...$('matrix').querySelectorAll('.only-print table')];
+  if(layout.value!=='none'&&tables.length){
+   const matrixCaption=$('matrix').querySelector('.detail-caption');
+   const matrixWarning=$('matrix').querySelector('.warning');
+   const matrixPart=(source,continued)=>{
+    const section=document.createElement('section');section.className='sheet-detail';
+    const title=document.createElement('h3');title.textContent=continued?'Работы внутри позиции · продолжение':'Работы внутри позиции';
+    section.append(title,clone(matrixCaption));
+    if(matrixWarning)section.append(clone(matrixWarning));
+    const table=clone(source);table.tBodies[0].replaceChildren();section.append(table);page.append(section);
+    return {section,body:table.tBodies[0]};
+   };
+   for(const [index,source] of tables.entries()){
+    if(index||layout.value==='separate')page=addPage();
+    let part=matrixPart(source,index>0);
+    for(const row of source.tBodies[0].rows)part.body.append(clone(row));
+    if(!full(page))continue;
+    part.section.remove();
+    if(page.children.length)page=addPage();
+    part=matrixPart(source,index>0);
+    for(const row of source.tBodies[0].rows){
+     const copy=clone(row);part.body.append(copy);
+     if(!full(page))continue;
+     copy.remove();
+     if(!part.body.rows.length)part.section.remove();
+     page=addPage();part=matrixPart(source,index>0||part.body.rows.length>0);part.body.append(copy);
+    }
+   }
+  }
+  for(const [i,sheet] of [...sheets.children].entries()){
+   stretchPage(sheet);
+   const footer=document.createElement('footer');footer.textContent='Лист '+(i+1)+' из '+sheets.children.length;sheet.append(footer);
+  }
+  $('previewCount').textContent='Листов: '+sheets.children.length;
+ }
+ let frame=null;
+ function schedulePreview(){
+  if(frame!==null)cancelAnimationFrame(frame);
+  frame=requestAnimationFrame(()=>{frame=null;renderPreview();});
+ }
+ for(const slider of sliders.slice(0,-1))slider.oninput=schedulePreview;
+ const zoomSlider=sliders.at(-1);
+ zoomSlider.oninput=()=>{
+  zoomSlider.nextElementSibling.textContent=zoomSlider.value+'%';
+  sheets.style.setProperty('--preview-zoom',Number(zoomSlider.value)/100);
  };
+ previewPaper.onchange=layout.onchange=fillGantt.onchange=fillDetail.onchange=renderPreview;
+ $('print').onclick=()=>{
+  if(!current)return;
+  previewPaper.value=paper.value;
+  if(!$('printDetail').checked)layout.value='none';
+  else if(layout.value==='none')layout.value='auto';
+  preview.showModal();renderPreview();
+ };
+ $('previewPrint').onclick=()=>{
+  if(frame!==null){cancelAnimationFrame(frame);frame=null;renderPreview();}
+  window.print();
+ };
+ $('previewClose').onclick=()=>preview.close();
  scenarios();render();
 })();
