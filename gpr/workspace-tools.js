@@ -6,7 +6,35 @@ const dimensions=new Map;
 let redraw=()=>{};
 function mount(host,render){redraw=render;if(document.getElementById('workspaceTools'))return;const box=document.createElement('div');box.id='workspaceTools';box.className='workspace-tools';box.innerHTML=`<details class="multi-filter" data-key="names"><summary>Работы: все</summary><input type="search" autocomplete="off" placeholder="Найти работу" aria-label="Найти в списке работ"><button type="button" data-clear>Сбросить</button><div class="multi-options"></div></details><details class="multi-filter" data-key="contractors"><summary>Подрядчики: все</summary><input type="search" autocomplete="off" placeholder="Найти подрядчика" aria-label="Найти в списке подрядчиков"><button type="button" data-clear>Сбросить</button><div class="multi-options"></div></details><label><input type="checkbox" id="calendarFacts"> Факт по дням · календарь</label><label><input type="checkbox" id="quantityColumns"> Выполнено / объём</label>`;host.append(box);box.querySelectorAll('.multi-filter').forEach(d=>{d.querySelector('input').oninput=e=>{for(const l of d.querySelectorAll('.multi-options label'))l.hidden=!l.textContent.toLowerCase().includes(e.target.value.toLowerCase());};d.querySelector('[data-clear]').onclick=()=>{state[d.dataset.key].clear();d.querySelectorAll('input[type=checkbox]').forEach(i=>i.checked=false);caption(d);redraw();};});box.querySelector('#calendarFacts').onchange=()=>redraw();box.querySelector('#quantityColumns').onchange=()=>{document.body.classList.toggle('quantity-columns',quantity());redraw();};compactControls(host);}
 function caption(d){const n=state[d.dataset.key].size;d.querySelector('summary').textContent=(dimensions.get(d.dataset.key)?.label||(d.dataset.key==='names'?'Работы':'Подрядчики'))+': '+(n?'выбрано '+n:'все');}
-let signature='';function options(tasks){const n=[...new Set(tasks.filter(t=>!t.summary).map(t=>t.name))].sort((a,b)=>a.localeCompare(b,'ru')),c=[...new Set(tasks.filter(t=>!t.summary).map(t=>t.contractor||''))].sort((a,b)=>a.localeCompare(b,'ru'));const sig=JSON.stringify([n,c]);if(signature===sig)return;signature=sig;for(const [k,vs]of [['names',n],['contractors',c]]){const d=document.querySelector(`[data-key="${k}"]`);if(!d)continue;const parent=d.querySelector('.multi-options');parent.innerHTML=vs.map(v=>`<label><input type="checkbox" value="${esc(v)}" ${state[k].has(v)?'checked':''}>${esc(v||'Без подрядчика')}</label>`).join('');parent.onchange=e=>{const v=e.target.value;e.target.checked?state[k].add(v):state[k].delete(v);caption(d);redraw();};caption(d);}}
+const optionSignatures=new Map;
+function options(tasks,{showNames=true}={}){
+ const available=tasks.filter(t=>!t.summary&&!t.hidden);
+ const categories=[['names',showNames?available.map(t=>t.name):[]],['contractors',available.map(t=>t.contractor||'')]];
+ for(const [key,values] of categories){
+  const valid=new Set(values);
+  for(const value of state[key])if(!valid.has(value))state[key].delete(value);
+  const filter=document.querySelector('[data-key="'+key+'"]');
+  if(!filter)continue;
+  if(key==='names')filter.hidden=!showNames;
+  const sorted=[...valid].sort((a,b)=>a.localeCompare(b,'ru'));
+  const signature=JSON.stringify(sorted);
+  if(optionSignatures.get(key)!==signature){
+   optionSignatures.set(key,signature);
+   const optionsList=filter.querySelector('.multi-options');
+   optionsList.innerHTML=sorted.map(value=>`<label><input type="checkbox" value="${esc(value)}" ${state[key].has(value)?'checked':''}>${esc(value||'Без подрядчика')}</label>`).join('');
+   optionsList.onchange=e=>{
+    const {value,checked}=e.target;
+    if(checked)state[key].add(value);
+    else state[key].delete(value);
+    caption(filter);
+    redraw();
+   };
+   const search=filter.querySelector('input[type="search"]');
+   search.oninput({target:search});
+  }
+  caption(filter);
+ }
+}
 function dimensionFilters(specs){
  for(const spec of specs){
   dimensions.set(spec.key,spec);state[spec.key]??=new Set;
