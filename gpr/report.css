@@ -336,3 +336,23 @@
 .report-combined.report-readable-mockup.report-mockup .report-table thead .report-base-heading{background:#193b56!important;color:white!important}
 
 .report-table td.report-contractor{white-space:normal;overflow-wrap:anywhere}
+
+/* Finishing Gantt: keep work dates legible and scale the timeline independently. */
+.report-finishing.report-mockup .report-table td.report-dates,
+.report-finishing.report-mockup .report-table td.report-dates span{
+ font-size:9pt!important;white-space:normal!important;line-height:1.15;
+ font-variant-numeric:tabular-nums;
+}
+.report-finishing.report-mockup .report-months,
+.report-finishing.report-mockup .report-months span{
+ height:calc(var(--finishing-calendar-font) * 1.65);
+ font-size:var(--finishing-calendar-font);
+}
+.report-finishing.report-mockup .report-days,
+.report-finishing.report-mockup .report-day{height:calc(var(--finishing-calendar-font) * 2.2)}
+.report-finishing.report-mockup .report-day{
+ font-size:var(--finishing-calendar-font);font-weight:600;
+}
+.report-finishing.report-mockup .report-day small{
+ font-size:max(5pt,calc(var(--finishing-calendar-font) * .68));
+}

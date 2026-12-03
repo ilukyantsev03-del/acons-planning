@@ -55,3 +55,31 @@ test('Work numbers can be hidden even in readable printouts with dependency colu
   assert.match(html,/№ 10 · FS \+2 дн\./);
  }
 });
+
+test('Finishing floor print hides dates and bars by default, or calculates them from printed work',()=>{
+ const work={id:'w',name:'Устройство стяжек',sectionKey:'f1',sectionTitle:'Этаж 1',progress:0,start:'2026-12-03',finish:'2026-12-07',baseStart:'2026-12-02',baseFinish:'2026-12-06'};
+ const outside={...work,id:'other',progress:100,start:'2026-11-01',finish:'2027-03-01',baseStart:'2026-10-01',baseFinish:'2027-02-01'};
+ const o={mode:'gantt',finishingGantt:true,compactWorkNames:true,showShift:true};
+ const rows=R.finishingRows([work],o,[work,outside]);
+ assert.equal(rows[0].progress,'50%');
+ assert.equal(rows[0].start,null);
+ const render=items=>R.html(R.plan(items,'2026-12-01','2026-12-31','A3',31,'gantt',0,o),o);
+ const group=render(rows).match(/<tr[^>]* class="report-group[^]*?<\/tr>/)[0];
+ assert(!group.includes('report-current-dates')&&!group.includes('class="report-bar"')&&!group.includes('class="report-base"'));
+ const dated=R.finishingRows([work],{...o,finishingSectionDates:true},[work,outside]);
+ assert.deepEqual([dated[0].start,dated[0].finish,dated[0].baseStart,dated[0].baseFinish],
+  [work.start,work.finish,work.baseStart,work.baseFinish]);
+ assert.match(render(dated),/report-group[^]*?03\.12\.26 — 07\.12\.26/);
+});
+
+test('Finishing block print groups numerically and keeps floors visible with optional context off',()=>{
+ const work=(id,block,floor,start)=>({id,name:'Устройство стяжек',blockTitle:'Главный корпус · Блок '+block,
+  sectionTitle:'Этаж '+floor,floor:String(floor),floorTitle:floor===-1?'Подвал':'Этаж '+floor,start,finish:start});
+ const rows=[work('b10',10,1,'2026-12-01'),work('f10',2,10,'2026-12-01'),work('late',2,2,'2026-12-07'),
+  work('early',2,2,'2026-12-05'),work('basement',2,-1,'2026-12-01')];
+ const o={mode:'gantt',finishingGantt:true,finishingView:'blocks',compactWorkNames:true,showContext:false};
+ const result=R.finishingRows(rows,o);
+ assert.deepEqual(result.filter(t=>t.summary).map(t=>t.name),['Главный корпус · Блок 2','Главный корпус · Блок 10']);
+ assert.deepEqual(result.filter(t=>!t.summary).map(t=>t.id),['basement','early','late','f10','b10']);
+ assert.match(R.html(R.plan(result,'2026-12-01','2026-12-31'),o),/report-zone">Подвал/);
+});
