@@ -27,19 +27,11 @@ async function load(){if(busy)return;if(dirty&&!confirm('Закрыть несо
  if(!rows.length&&isPrivate()){lockPrivate();throw Error('Войдите под аккаунтом владельца: график закрыт на время интеграции и тестирования.');}
  if(data.settings.profile!=='mockup')throw Error('Этот график открывается в основном интерфейсе.');C.validate(data);live=data;const auth=await client.auth.getSession();if(auth.error)throw auth.error;session=auth.data.session;owner=(await response(client.rpc('gpr_role',{p_schedule:sid})))==='owner';
  await Promise.all([listSchedules(),loadBaselines()]);$('title').textContent=data.settings.title;
- const all=data.tasks.filter(t=>t.summary&&!t.hidden&&t.parent&&(isLifts()||data.tasks.find(x=>x.id===t.parent)?.parent===null));const selected=$('groupFilter').value;$('groupFilter').innerHTML='<option value="">Все группы</option>'+all.map(t=>`<option value="${esc(t.id)}">${esc(isLifts()&&t.building&&t.building!==t.name?t.building+' · '+t.name:t.name)}</option>`).join('');$('groupFilter').value=selected;
- if(isLifts()){
-  const buildings=data.tasks.filter(t=>t.summary&&t.parent==='lifts-root').sort((a,b)=>a.order-b.order),groups=data.tasks.filter(t=>t.summary&&t.parent&&t.parent!=='lifts-root'&&t.name!=='Ключевые даты').sort((a,b)=>a.order-b.order);
-  W.dimensionFilters([
-   {key:'buildings',label:'Здания',items:buildings.map(t=>({value:t.building,label:t.name})),valueOf:t=>t.building||''},
-   {key:'liftGroups',label:'Лифты',items:groups.map(t=>({value:t.id,label:t.building+' · '+t.name,title:t.name})),valueOf:t=>t.parent||''}
-  ]);$('groupFilter').value='';
- }
  document.title=data.settings.title+' · ГПР';document.body.classList.toggle('mockup-profile',sid==='mockup-block2');document.body.classList.toggle('parking-profile',isParking());document.body.classList.toggle('lifts-profile',isLifts());document.body.classList.remove('private-locked');setupFlavor();$('views').querySelector('[data-view="compare"]').textContent='Срез / динамика';await selectStates();cuts.invalidate();setAccess();}
 let finishingSetup=false;
 let combinedSetup=false;
 function setupFlavor(){
- if(isCombined()){W.dimensionFilters(window.GPR_COMBINED.dimensions(live));$('groupFilter').value='';if(!combinedSetup){$('hideDone').checked=!!live.settings.defaultHideDone;$('rowMode').value='tree';combinedSetup=true;}document.body.classList.add('combined-profile');}
+ if(isCombined()){if(!combinedSetup){$('hideDone').checked=!!live.settings.defaultHideDone;$('rowMode').value='tree';combinedSetup=true;}document.body.classList.add('combined-profile');}
 
  $('parkingVolumes').hidden=!isParking();
  if(isLifts()&&!$('liftsMilestones')){const label=document.createElement('label');label.className='inline';label.innerHTML='<input type="checkbox" id="liftsMilestones" checked> Ключевые даты';$('mainFilterRow').append(label);$('liftsMilestones').onchange=render;}
@@ -47,7 +39,6 @@ function setupFlavor(){
  let filters=$('finishingFilters');if(!filters){filters=document.createElement('div');filters.id='finishingFilters';filters.className='mock-toolbar finishing-filters';$('groupFilter').parentElement.before(filters);}
  if(!finishingSetup){$('rowMode').value='flat';live.tasks.filter(t=>t.summary&&t.floor!==undefined).forEach(t=>collapsed.add(t.id));finishingSetup=true;}
 }
-function refreshFinishingFilters(){const host=$('finishingFilters');if(!isFinishing()||!host)return;const selected=Object.fromEntries(window.GPR_FINISHING.keys.map(([k])=>[k,W.selection('fin-'+k)])),onChange=()=>{refreshFinishingFilters();$('rowMode').value='flat';render();};W.dimensionFilters(window.GPR_FINISHING.dimensions(shown||{tasks:[]},selected).map(spec=>({...spec,host,onChange})));}
 function finishingFields(t,ro){return `<div class="sect">Расположение и раздел</div><div class="g3">${['building','block','floor'].map((k,i)=>field(['Здание','Блок','Этаж'][i],'task-'+k,t[k],'text',ro||!t.summary)).join('')}</div><div class="g2">${field('Раздел','task-category',t.category,'text',ro)}<datalist id="entryCategories">${[...new Set(shown.tasks.map(x=>x.category).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>${field('Номер помещения','task-room',t.room,'text',ro)}</div>${field('Помещение / зона','task-roomName',t.roomName,'text',ro)}${!t.summary?`<label class="chk"><input type="checkbox" id="volumeProgress" ${t.progressMode==='volume'?'checked':''} ${ro?'disabled':''}> Считать готовность по объёму и дневному факту</label>`:''}${(t.importNotes||[]).length?`<div class="warnbox">${t.importNotes.map(esc).join('<br>')}</div>`:''}${field('Длительность из Excel (исходная)','sourceDuration',t.sourceDuration==null?'':Math.ceil(t.sourceDuration),'text',true)}`;}
 async function loadBaselines(selected){const old=selected||$('baselineSelect').value;const rows=await response(client.from('gpr_items').select('id,label:data->>label,at:data->>at').eq('schedule_id',sid).eq('kind','meta').like('id','baseline-%').order('data->>at',{ascending:false}));$('baselineSelect').innerHTML=rows.map(r=>`<option value="${esc(r.id)}">${esc(r.label)} · ${fmt(r.at)}</option>`).join('');if(rows.some(r=>r.id===old))$('baselineSelect').value=old;else if(rows.some(r=>r.id===live?.settings?.initialBaseline))$('baselineSelect').value=live.settings.initialBaseline;else if(rows.some(r=>r.id==='baseline-source'))$('baselineSelect').value='baseline-source';await selectBase();}
 async function selectBase(){const id=$('baselineSelect').value;if(!id){base=null;baseVersion=null;return;}const r=await response(client.from('gpr_items').select('data,version').eq('schedule_id',sid).eq('kind','meta').eq('id',id).single());base=r.data.state;baseVersion=r.version;}
@@ -65,8 +56,20 @@ function calendarPeriod(){
  const a=$('rangeStart').value,b=$('rangeEnd').value,valid=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&+s.slice(0,4)>=1900&&+s.slice(0,4)<=2200;
  return valid(a)&&valid(b)&&a<=b&&(C.time(b)-C.time(a))/C.DAY<730?{a,b}:null;
 }
-function treeRows(allLeaves=false,printStructure=false,complete=false){if(!shown)return[];const period=!complete&&$('periodOnly').checked?calendarPeriod():null,q=$('search').value.toLowerCase().trim(),group=$('groupFilter').value,by=Object.fromEntries(shown.tasks.map(t=>[t.id,t])),keep=new Set;const below=(t,id)=>{for(let n=t;n;n=by[n.parent])if(n.id===id)return true;return false;};
- for(const t of shown.tasks){if(t.hidden||isLifts()&&t.ms&&!$('liftsMilestones')?.checked)continue;if(period&&(t.summary||!window.GPR_REPORT.overlaps(t,period.a,period.b)))continue;if(!t.summary&&!W.accepts(t))continue;if(t.summary&&shown.tasks.some(x=>x.parent===t.id))continue;if(isFinishing()&&!t.summary&&!window.GPR_FINISHING.accepts(t,document))continue;if(group&&!below(t,group))continue;if(q&&!(isCombined()&&(window.GPR_COMBINED.metadata(t)+' '+(t.num||'')+' '+(t.status||'')).toLowerCase().includes(q))&&!t.name.toLowerCase().includes(q)&&!(t.note||'').toLowerCase().includes(q)&&!(isFinishing()&&(window.GPR_FINISHING.metadata(t)+' '+(t.contractor||'')).toLowerCase().includes(q)))continue;if(!complete&&$('hideDone').checked&&!t.summary&&C.progress(t)>=100)continue;const horizon=complete?0:+$('lookAhead').value;if(horizon&&!t.summary){const a=$('reportDate').value,b=C.date(C.time(a)+(horizon-1)*C.DAY);if(!window.GPR_REPORT.overlaps(t,a,b)&&!($('includeOverdue').checked&&C.date(t.finish)<a&&(t.progressKnown===false||C.progress(t)<100)))continue;}keep.add(t.id);let p=by[t.parent];while(p){keep.add(p.id);p=by[p.parent];}}
+function workScope(complete=false){
+ const period=!complete&&$('periodOnly').checked?calendarPeriod():null,q=$('search').value.toLowerCase().trim();
+ const horizon=complete?0:+$('lookAhead').value,day=$('reportDate').value;
+ const end=horizon?C.date(C.time(day)+(horizon-1)*C.DAY):'';
+ return t=>{
+  if(t.hidden||isLifts()&&t.ms&&!$('liftsMilestones')?.checked)return false;
+  if(period&&(t.summary||!window.GPR_REPORT.overlaps(t,period.a,period.b)))return false;
+  if(q&&![t.name,t.note,isCombined()?window.GPR_COMBINED.metadata(t)+' '+(t.num||'')+' '+(t.status||''):'',isFinishing()?window.GPR_FINISHING.metadata(t)+' '+(t.contractor||''):''].some(text=>String(text||'').toLowerCase().includes(q)))return false;
+  if(!complete&&$('hideDone').checked&&!t.summary&&C.progress(t)>=100)return false;
+  return !horizon||t.summary||window.GPR_REPORT.overlaps(t,day,end)||$('includeOverdue').checked&&C.date(t.finish)<day&&(t.progressKnown===false||C.progress(t)<100);
+ };
+}
+function treeRows(allLeaves=false,printStructure=false,complete=false){if(!shown)return[];const scope=workScope(complete),period=!complete&&$('periodOnly').checked?calendarPeriod():null,q=$('search').value.toLowerCase().trim(),group=$('groupFilter').value,by=Object.fromEntries(shown.tasks.map(t=>[t.id,t])),keep=new Set;const below=(t,id)=>{for(let n=t;n;n=by[n.parent])if(n.id===id)return true;return false;};
+ for(const t of shown.tasks){if(!scope(t)||!t.summary&&!W.accepts(t))continue;if(t.summary&&(W.active()||shown.tasks.some(x=>x.parent===t.id)))continue;if(group&&!below(t,group))continue;keep.add(t.id);let p=by[t.parent];while(p){keep.add(p.id);p=by[p.parent];}}
  if(!printStructure&&(allLeaves||(!period&&!$('lookAhead').value&&$('rowMode').value==='flat')))return shown.tasks.filter(t=>!t.summary&&keep.has(t.id)).sort((a,b)=>isParking()?parkingRank(a)-parkingRank(b)||a.order-b.order:(a.start||'9999').localeCompare(b.start||'9999')||a.order-b.order).map(t=>({t,depth:0}));const rows=[];function walk(parent,depth){for(const t of C.children(shown,parent)){if(!keep.has(t.id))continue;const skipZone=isParking()&&t.summary&&t.parent&&['parking-section-1','parking-section-2'].includes(t.parent);if((t.parent||!t.summary)&&!skipZone)rows.push({t,depth:Math.max(0,depth-1)});if(t.summary&&(skipZone||(allLeaves||!collapsed.has(t.id)||q||W.active()||isFinishing()&&window.GPR_FINISHING.active(document))))walk(t.id,depth+(skipZone?0:1));}}walk(null,0);return rows;}
 function metrics(){if(!shown){$('metrics').innerHTML='';return;}const leaf=shown.tasks.filter(t=>!t.summary),ready=leaf.reduce((s,t)=>s+C.progress(t),0)/(leaf.length||1),pmap=new Map((prior?.tasks||[]).map(t=>[t.id,t])),comparable=leaf.filter(t=>pmap.has(t.id));const delta=prior?comparable.reduce((s,t)=>s+C.progress(t)-C.progress(pmap.get(t.id)),0)/(comparable.length||1):null,bb=baseBy();const late=leaf.filter(t=>t.finish&&bb[t.id]?.finish&&C.date(t.finish)>C.date(bb[t.id].finish)).length,finish=leaf.map(t=>t.finish).filter(Boolean).sort().at(-1);
  $('metrics').innerHTML=[['Готовность графика',nf(C.progressStats(leaf).value)+'%'],[isFinishing()||isParking()?'Статус заполнен':'За период',isFinishing()||isParking()?leaf.filter(t=>t.progressKnown!==false).length+' / '+leaf.length:delta===null?'Нет данных':signed(delta,' п.п.')],['Позже базы',late+' работ'],['Окончание графика',fmt(finish)],['Работ / вех',leaf.length]].map(([label,value])=>`<div class="kpi"><b>${value}</b><span>${label}</span></div>`).join('');}
@@ -78,15 +81,33 @@ async function saveCalendarFact(id,day,raw){await inlineEdits.flush();if(dirty)t
 function durationValue(t){if(t.dur==null&&!t.start)return null;return Math.ceil(t.summary?C.workBetween(t.start,t.finish,shown.settings.calendars[t.calendar||shown.settings.defaultCalendar])/shown.settings.minutesPerDay+(shown.settings.inclusiveDuration?1:0):t.dur);}
 function durationCell(t){return `<td class="duration">${owner&&!historical&&!t.summary&&!t.ms&&(!t.actualFinish||keepPlanDates())?`<input type="number" min="1" step="1" data-duration="${esc(t.id)}" value="${t.dur==null?'':Math.ceil(t.dur)}" aria-label="Длительность ${esc(t.name)}" title="${isExcel()?'Календарных дней Excel':'Рабочих дней MPP'}. Enter — сохранить">`:durationValue(t)==null?'—':nf(durationValue(t))}</td>`;}
 function shiftCell(t,b){const n=t.finish&&b?.finish?(C.time(C.date(t.finish))-C.time(C.date(b.finish)))/C.DAY:null;return `<td class="shift ${n>0?'bad':n<0?'good':'muted'}">${n===null?'—':signed(n,' дн.')}</td>`;}
-let workOptionsSource;
-function refreshWorkOptions(){
- const tasks=shown?.tasks;
- if(tasks===workOptionsSource)return;
- workOptionsSource=tasks;
- W.options(tasks||[],{showNames:!isFinishing()});
- refreshFinishingFilters();
+function refreshWorkOptions(tasks=shown?.tasks||[]){
+ const specs=[],selects=[];
+ const isFinish=isFinishing(),isLift=isLifts(),combined=isCombined(),groupFilter=$('groupFilter');
+ const custom=isFinish||isLift||combined;
+ groupFilter.hidden=custom;
+ if(custom)groupFilter.value='';
+ if(isFinish&&$('finishingFilters')){
+  const host=$('finishingFilters');
+  const onChange=()=>{$('rowMode').value='flat';render();};
+  specs.push(...window.GPR_FINISHING.dimensions({tasks}).map((spec,i)=>({...spec,host,onChange,level:i<3?i:undefined})));
+ }else if(isLift){
+  const groups=[...new Map(tasks.filter(t=>t.summary&&!t.hidden).map(t=>[t.id,t])).values()].sort((a,b)=>a.order-b.order);
+  const items=groups.filter(t=>t.parent==='lifts-root').map(t=>({value:t.building||t.name,label:t.name}));
+  const liftItems=groups.filter(t=>t.parent&&t.parent!=='lifts-root'&&t.name!=='Ключевые даты').map(t=>({value:t.id,label:t.building+' · '+t.name,title:t.name}));
+  specs.push({key:'buildings',label:'Здания',items,level:0,valueOf:t=>t.building||''},
+   {key:'liftGroups',label:'Лифты',items:liftItems,level:1,valueOf:t=>t.parent||''});
+ }else if(combined)specs.push(...window.GPR_COMBINED.dimensions({tasks}).map((spec,i)=>({...spec,level:i})));
+ else{
+  const by=new Map(tasks.map(t=>[t.id,t]));
+  const ancestors=t=>{const ids=[];for(let p=by.get(t.parent);p&&!ids.includes(p.id);p=by.get(p.parent))ids.push(p.id);return ids;};
+  const items=[...by.values()].filter(t=>t.summary&&!t.hidden&&by.get(t.parent)?.parent===null).map(t=>({value:t.id,label:t.name}));
+  selects.push({key:'groupFilter',select:groupFilter,selected:groupFilter.value,items,allLabel:'Все группы',valueOf:ancestors});
+ }
+ W.refreshFilters(tasks,{specs,selects,showNames:!isFinish,showContractors:!isFinish,
+  visible:workScope(isParking()&&view==='parkingVolumes')});
 }
-function render(){holidays.update();refreshWorkOptions();if(shown)renderSelectionMetrics();if(cuts.active){cuts.render();return;}$('groupFilter').hidden=isFinishing()||isLifts()||isCombined();$('collapse').hidden=$('rowMode').value==='flat'||!!$('lookAhead').value;metrics();const work=$('workspace'),sl=work.scrollLeft,st=work.scrollTop;if(!shown){work.innerHTML='<div class="m-empty">Нет сохранённого состояния на эту дату. Выберите дату не ранее начала истории графика.</div>';return;}
+function render(){holidays.update();if(cuts.active){cuts.render();return;}refreshWorkOptions();if(shown)renderSelectionMetrics();$('collapse').hidden=$('rowMode').value==='flat'||!!$('lookAhead').value;metrics();const work=$('workspace'),sl=work.scrollLeft,st=work.scrollTop;if(!shown){work.innerHTML='<div class="m-empty">Нет сохранённого состояния на эту дату. Выберите дату не ранее начала истории графика.</div>';return;}
  const rows=treeRows(),bb=baseBy();if(isParking()&&view==='parkingVolumes'){window.GPR_PARKING_VOLUMES.render(work,{tasks:treeRows(true,false,true).map(r=>r.t),asOf:W.asOf(),progress:t=>C.progress(t),canEdit:owner&&!historical&&!busy,openTask:id=>openEditor(id),saveFact:saveCalendarFact,error});return;}work.classList.remove('parking-analytics');if(W.facts()){W.calendar(work,rows.map(({t})=>({...t,context:locationLabel(t),percentLabel:progressLabel(t)})),$('rangeStart').value,$('rangeEnd').value,owner&&!historical&&!busy,saveCalendarFact);return;}if(view==='compare'){$('workspace').innerHTML=window.GPR_FINISHING.cut(rows,bb,$('reportDate').value,{C,esc,fmt,nf,nameCell,durationCell,percentCell});bindRows();return;}if(view==='history'){renderComparison(rows);return;}
  const start=C.time($('rangeStart').value),end=C.time($('rangeEnd').value),days=Math.round((end-start)/C.DAY)+1,cell={day:26,week:10,month:4}[zoom];if(!Number.isFinite(days)||days<1||days>730){work.innerHTML='<div class="m-empty">Выберите период от 1 до 730 дней.</div>';return;}const width=days*cell,x=s=>(C.time(s)-start)/C.DAY*cell,ps=new Map((prior?.tasks||[]).map(t=>[t.id,t]));let months='',dayHead='',off='';
  const cal=shown.settings.calendars[shown.settings.defaultCalendar];for(let d=0;d<days;d++){const n=start+d*C.DAY,dt=new Date(n),label=dt.toLocaleDateString('ru-RU',{month:'short',year:'numeric',timeZone:'UTC'}),iso=C.date(n),ex=(cal.exceptions||[]).find(e=>iso>=e.from&&iso<=e.to),nonwork=ex?!ex.working:!(cal.days[String(dt.getUTCDay()||7)]||[]).length;
@@ -113,12 +134,12 @@ function drawLinks(){
  const box=t=>{const bar=nodes.get(t.id)?.querySelector('.mock-bar,.mock-diamond');if(!bar)return null;return {...window.GPR_MOCKUP_LINKS.box(bar.getBoundingClientRect(),origin),startDay:C.time(C.date(t.start))/C.DAY,finishDay:C.time(C.date(t.finish))/C.DAY};};
  const boxes=new Map;for(const id of nodes.keys())boxes.set(id,box(by[id]));let paths='';
  for(const id of nodes.keys()){const t=by[id],target=boxes.get(id);if(!target)continue;for(const p of t.preds||[]){const source=boxes.get(p.id);if(!source)continue;
- const r=window.GPR_MOCKUP_LINKS.route(source,target,p.type,p.lag),from=r.reversed?t:by[p.id],to=r.reversed?by[p.id]:t;
+ const r=window.GPR_MOCKUP_LINKS.route(source,target,p.type,p.lag,{width:frame.width}),from=r.reversed?t:by[p.id],to=r.reversed?by[p.id]:t;
  paths+=`<path class="dependency" data-from="${esc(from.id)}" data-to="${esc(to.id)}" data-from-side="${r.fromSide}" data-to-side="${r.toSide}" d="${r.d}" marker-end="url(#mockArrow)"><title>${esc(from.name)} → ${esc(to.name)} · ${r.type}</title></path>`;
  }}
  const clip=document.createElement('div');clip.className='mock-link-clip';Object.assign(clip.style,{left:frame.left+'px',top:frame.top+'px',width:frame.width+'px',height:frame.height+'px'});
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('class','mock-link-layer');svg.setAttribute('width',frame.width);svg.setAttribute('height',frame.height);svg.setAttribute('viewBox',`0 0 ${frame.width} ${frame.height}`);
- svg.innerHTML='<defs><marker id="mockArrow" viewBox="0 0 6 6" refX="6" refY="3" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="arrowhead" d="M0,0L6,3L0,6z"/></marker></defs>'+paths;clip.appendChild(svg);work.appendChild(clip);
+ svg.innerHTML='<defs><marker id="mockArrow" viewBox="0 0 6 6" refX="6" refY="3" markerWidth="6" markerHeight="6" markerUnits="userSpaceOnUse" orient="auto"><path class="arrowhead" d="M0,0L6,3L0,6z"/></marker></defs>'+paths;clip.appendChild(svg);work.appendChild(clip);
 }
 window.addEventListener('resize',scheduleLinks);
 
@@ -273,7 +294,7 @@ function printTable(){return window.GPR_REPORT.prepare(document,printRows(),prin
 W.mount(document.querySelector('.mock-top'),render);W.printControls();
 const holidays=window.GPR_HOLIDAYS.mount($('rangeEnd').closest('label'),()=>[$('rangeStart').value,$('rangeEnd').value]);
 function mockCutRows(data,visible=false,complete=false){const saved=shown,savedCollapsed=collapsed;try{shown=data;if(visible)collapsed=new Set;C.rollup(shown,today);const ordered=visible?treeRows(false,false,complete):data.tasks.map(t=>({t,depth:0}));return ordered.map(({t,depth},i)=>({...t,start:t.start?C.date(t.start):null,finish:t.finish?C.date(t.finish):null,depth,order:i,context:locationLabel(t)}));}finally{shown=saved;collapsed=savedCollapsed;}}
-const cuts=new window.GPR_CUTS.Controller({client,id:()=>sid,normalize:d=>mockCutRows(d),visible:d=>mockCutRows(d,true),metricRows:d=>mockCutRows(d,true,true),canEdit:()=>owner&&!busy,archiveTasks:id=>taskBatch.archive(id),onBaselineChanged:record=>record.id===$('baselineSelect').value?selectBase():undefined,openTask:id=>openEditor(id),host:$('workspace'),mount:$('views').parentElement,title:()=>W.title(live?.settings.title||'График работ'),baseId:()=>$('baselineSelect').value,blocked:()=>{if(dirty){error(Error('Сначала сохраните или закройте карточку.'));return true;}return false;}});
+const cuts=new window.GPR_CUTS.Controller({client,id:()=>sid,normalize:d=>mockCutRows(d),updateFilters:refreshWorkOptions,visible:d=>mockCutRows(d,true),metricRows:d=>mockCutRows(d,true,true),canEdit:()=>owner&&!busy,archiveTasks:id=>taskBatch.archive(id),onBaselineChanged:record=>record.id===$('baselineSelect').value?selectBase():undefined,openTask:id=>openEditor(id),host:$('workspace'),mount:$('views').parentElement,title:()=>W.title(live?.settings.title||'График работ'),baseId:()=>$('baselineSelect').value,blocked:()=>{if(dirty){error(Error('Сначала сохраните или закройте карточку.'));return true;}return false;}});
 const taskBatch=window.GPR_TASK_BATCH.mount({
  client,id:()=>sid,host:$('workspace'),mount:$('calendarControlRow'),
  canEdit:()=>owner&&!busy&&!historical,
@@ -316,7 +337,8 @@ function applyCalendarPeriod(){
 }
 for(const id of ['rangeStart','rangeEnd'])$(id).onchange=()=>{clearTimeout(calendarPeriodTimer);calendarPeriodTimer=setTimeout(applyCalendarPeriod,450);};
 $('periodOnly').onchange=applyCalendarPeriod;
-for(const id of ['rowMode','includeOverdue','groupFilter','hideDone','showLinks'])$(id).onchange=render;$('search').oninput=render;
+for(const id of ['rowMode','includeOverdue','hideDone','showLinks'])$(id).onchange=render;$('search').oninput=render;
+$('groupFilter').onchange=()=>{W.filterChanged('groupFilter');render();};
 $('views').querySelector('[data-view="history"]').hidden=true;
 $('views').querySelectorAll('button').forEach(b=>b.onclick=async()=>{await inlineEdits.flush();if(dirty){error(Error('Сначала сохраните или закройте карточку.'));return;}view=b.dataset.view;for(const x of $('views').querySelectorAll('button'))x.classList.toggle('on',x===b);if(view==='compare'||view==='history'){historical=false;shown=C.copy(live);refreshWorkOptions();await cuts.activate();}else{cuts.deactivate();await selectStates().catch(error);}});$('zooms').querySelectorAll('button').forEach(b=>b.onclick=()=>{zoom=b.dataset.zoom;$('zooms').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));render();});$('collapse').onclick=()=>{if(cuts.active){cuts.toggleGroups();return;}if(collapsed.size)collapsed.clear();else shown?.tasks.filter(t=>t.summary&&t.parent).forEach(t=>collapsed.add(t.id));$('collapse').textContent=collapsed.size?'Развернуть группы':'Свернуть группы';render();};
 $('login').onclick=()=>{$('authError').textContent='';$('authDialog').showModal();};$('authCancel').onclick=()=>{$('authDialog').close();$('password').value='';};$('authForm').onsubmit=async e=>{e.preventDefault();$('authSubmit').disabled=true;try{await response(client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value}));$('password').value='';$('authDialog').close();await load();}catch(e){$('authError').textContent=e.message;}finally{$('authSubmit').disabled=false;}};

@@ -3,35 +3,40 @@
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const state={names:new Set,contractors:new Set},DAY=86400000;
 const dimensions=new Map;
+const filterOrder=new Set;
+function filterChanged(key){filterOrder.delete(key);filterOrder.add(key);}
+function clearFilters(){for(const values of Object.values(state))values.clear();filterOrder.clear();}
 let redraw=()=>{};
 function mount(host,render){redraw=render;if(document.getElementById('workspaceTools'))return;const box=document.createElement('div');box.id='workspaceTools';box.className='workspace-tools';box.innerHTML=`<details class="multi-filter" data-key="names"><summary>Работы: все</summary><input type="search" autocomplete="off" placeholder="Найти работу" aria-label="Найти в списке работ"><button type="button" data-clear>Сбросить</button><div class="multi-options"></div></details><details class="multi-filter" data-key="contractors"><summary>Подрядчики: все</summary><input type="search" autocomplete="off" placeholder="Найти подрядчика" aria-label="Найти в списке подрядчиков"><button type="button" data-clear>Сбросить</button><div class="multi-options"></div></details><label><input type="checkbox" id="calendarFacts"> Факт по дням · календарь</label><label><input type="checkbox" id="quantityColumns"> Выполнено / объём</label>`;host.append(box);box.querySelectorAll('.multi-filter').forEach(d=>{d.querySelector('input').oninput=e=>{for(const l of d.querySelectorAll('.multi-options label'))l.hidden=!l.textContent.toLowerCase().includes(e.target.value.toLowerCase());};d.querySelector('[data-clear]').onclick=()=>{state[d.dataset.key].clear();d.querySelectorAll('input[type=checkbox]').forEach(i=>i.checked=false);caption(d);redraw();};});box.querySelector('#calendarFacts').onchange=()=>redraw();box.querySelector('#quantityColumns').onchange=()=>{document.body.classList.toggle('quantity-columns',quantity());redraw();};compactControls(host);}
 function caption(d){const n=state[d.dataset.key].size;d.querySelector('summary').textContent=(dimensions.get(d.dataset.key)?.label||(d.dataset.key==='names'?'Работы':'Подрядчики'))+': '+(n?'выбрано '+n:'все');}
 const optionSignatures=new Map;
-function options(tasks,{showNames=true}={}){
+function options(tasks,{showNames=true,showContractors=true,candidates={}}={}){
  const available=tasks.filter(t=>!t.summary&&!t.hidden);
- const categories=[['names',showNames?available.map(t=>t.name):[]],['contractors',available.map(t=>t.contractor||'')]];
- for(const [key,values] of categories){
-  const valid=new Set(values);
+ const categories=[['names',showNames,(candidates.names||available).map(t=>t.name)],['contractors',showContractors,(candidates.contractors||available).map(t=>t.contractor||'')]];
+ for(const [key,show,values] of categories){
+  const valid=new Set(show?values:[]);
   for(const value of state[key])if(!valid.has(value))state[key].delete(value);
   const filter=document.querySelector('[data-key="'+key+'"]');
   if(!filter)continue;
-  if(key==='names')filter.hidden=!showNames;
+  filter.hidden=!show;
   const sorted=[...valid].sort((a,b)=>a.localeCompare(b,'ru'));
   const signature=JSON.stringify(sorted);
   if(optionSignatures.get(key)!==signature){
    optionSignatures.set(key,signature);
    const optionsList=filter.querySelector('.multi-options');
-   optionsList.innerHTML=sorted.map(value=>`<label><input type="checkbox" value="${esc(value)}" ${state[key].has(value)?'checked':''}>${esc(value||'Без подрядчика')}</label>`).join('');
+   optionsList.innerHTML=sorted.map(value=>`<label><input type="checkbox" value="${esc(value)}" ${state[key].has(value)?'checked':''}>${esc(value||'Без подрядчика')}</label>`).join('')||'<span>Нет вариантов</span>';
    optionsList.onchange=e=>{
     const {value,checked}=e.target;
     if(checked)state[key].add(value);
     else state[key].delete(value);
+    filterChanged(key);
     caption(filter);
     redraw();
    };
    const search=filter.querySelector('input[type="search"]');
    search.oninput({target:search});
   }
+  filter.querySelectorAll('.multi-options input').forEach(input=>{input.checked=state[key].has(input.value);});
   caption(filter);
  }
 }
@@ -44,11 +49,62 @@ function dimensionFilters(specs){
    const host=spec.host||document.getElementById('mainFilterRow'),anchor=document.getElementById('search');host.insertBefore(d,anchor?.parentElement===host?anchor:null);
    d.querySelector('input').oninput=e=>{for(const l of d.querySelectorAll('.multi-options label'))l.hidden=!l.textContent.toLowerCase().includes(e.target.value.toLowerCase());};
    d.querySelector('[data-clear]').onclick=()=>{state[spec.key].clear();d.querySelectorAll('input[type=checkbox]').forEach(i=>i.checked=false);caption(d);(dimensions.get(spec.key).onChange||redraw)();};
-   d.querySelector('.multi-options').onchange=e=>{if(e.target.type!=='checkbox')return;e.target.checked?state[spec.key].add(e.target.value):state[spec.key].delete(e.target.value);caption(d);(dimensions.get(spec.key).onChange||redraw)();};
+   d.querySelector('.multi-options').onchange=e=>{if(e.target.type!=='checkbox')return;e.target.checked?state[spec.key].add(e.target.value):state[spec.key].delete(e.target.value);filterChanged(spec.key);caption(d);(dimensions.get(spec.key).onChange||redraw)();};
   }
-  const signature=JSON.stringify([spec.items,selection(spec.key)]);if(d.dataset.signature!==signature){d.querySelector('.multi-options').innerHTML=spec.items.map(item=>`<label><input type="checkbox" value="${esc(item.value)}" ${state[spec.key].has(String(item.value))?'checked':''}>${esc(item.label)}</label>`).join('');d.dataset.signature=signature;}
-  const q=d.querySelector('input').value.toLowerCase();for(const l of d.querySelectorAll('.multi-options label'))l.hidden=!l.textContent.toLowerCase().includes(q);caption(d);
+  const signature=JSON.stringify(spec.items);if(d.dataset.signature!==signature){d.querySelector('.multi-options').innerHTML=spec.items.map(item=>`<label><input type="checkbox" value="${esc(item.value)}" ${state[spec.key].has(String(item.value))?'checked':''}>${esc(item.label)}</label>`).join('')||'<span>Нет вариантов</span>';d.dataset.signature=signature;}
+  const q=d.querySelector('input').value.toLowerCase();for(const l of d.querySelectorAll('.multi-options label')){l.hidden=!l.textContent.toLowerCase().includes(q);const input=l.querySelector('input');input.checked=state[spec.key].has(input.value);}caption(d);
  }
+}
+function refreshFilters(tasks,{specs=[],selects=[],showNames=true,showContractors=true,visible=()=>true}={}){
+ const base=tasks.filter(t=>!t.summary&&!t.hidden);
+ const standard=[
+  ...(showNames?[{key:'names',valueOf:t=>t.name}]:[]),
+  ...(showContractors?[{key:'contractors',valueOf:t=>t.contractor||''}]:[])
+ ];
+ const filters=[...specs,...selects,...standard].map(spec=>({
+  ...spec,
+  values:new Map(base.map(t=>[t,[spec.valueOf(t)].flat().map(v=>String(v??''))])),
+  chosen:new Set(spec.select?(spec.selected?[spec.selected]:[]):selection(spec.key))
+ }));
+ const matches=(t,f)=>!f.chosen.size||f.values.get(t).some(v=>f.chosen.has(v));
+ const priority=[...filterOrder].reverse();
+ const rank=key=>priority.includes(key)?priority.indexOf(key):priority.length;
+ const ordered=[...filters].sort((a,b)=>rank(a.key)-rank(b.key));
+ let compatible=base;
+ for(const f of ordered){
+  if(!f.chosen.size)continue;
+  const allowed=new Set(compatible.flatMap(t=>f.values.get(t)));
+  f.chosen=new Set([...f.chosen].filter(v=>allowed.has(v)));
+  compatible=compatible.filter(t=>matches(t,f));
+ }
+ const shown=base.filter(visible),candidates={};
+ const filteredSpecs=[];
+ for(const f of filters){
+  const pool=shown.filter(t=>filters.every(other=>other===f||f.level!=null&&other.level>f.level||matches(t,other)));
+  const available=new Set(pool.flatMap(t=>f.values.get(t)));
+  // A date or text query can hide valid selected values temporarily. Keep them available for clearing.
+  for(const v of f.chosen)available.add(v);
+  if(f.select){
+   const value=[...f.chosen][0]||'';
+   f.setValue?.(value);
+   const items=f.items.filter(item=>available.has(String(item.value)));
+   const signature=JSON.stringify([f.allLabel,items,value]);
+   if(f.select.dataset.filterSignature!==signature){
+    f.select.innerHTML=`<option value=""${value?'':' selected'}>${esc(f.allLabel)}</option>`+items.map(item=>`<option value="${esc(item.value)}"${String(item.value)===value?' selected':''}>${esc(item.label)}</option>`).join('');
+    f.select.dataset.filterSignature=signature;
+   }
+   if(f.select.value!==value)f.select.value=value;
+  }else{
+   state[f.key]=f.chosen;
+   if(f.items)filteredSpecs.push({...specs.find(spec=>spec.key===f.key),items:f.items.filter(item=>available.has(String(item.value)))});
+   else candidates[f.key]=base.filter(t=>f.values.get(t).some(v=>available.has(v)));
+  }
+ }
+ for(const key of dimensions.keys())if(!specs.some(spec=>spec.key===key)){
+  dimensions.delete(key);state[key]?.clear();document.querySelector(`[data-key="${key}"]`)?.remove();
+ }
+ dimensionFilters(filteredSpecs);
+ options(base,{showNames,showContractors,candidates});
 }
 function selection(key){return [...(state[key]||[])];}
 function accepts(t){return(!state.names.size||state.names.has(t.name))&&(!state.contractors.size||state.contractors.has(t.contractor||''))&&[...dimensions.values()].every(spec=>!state[spec.key].size||state[spec.key].has(String(spec.valueOf(t)??'')));}
@@ -132,7 +188,7 @@ function compactControls(host){
  refresh();
 }
 function calendar(host,tasks,start,end,editable,save){let a=Date.parse(start.slice(0,10)+'T00:00:00Z'),b=Date.parse(end.slice(0,10)+'T00:00:00Z');if(!Number.isFinite(a+b)||b<a||b-a>730*DAY){host.innerHTML='<p>Укажите период от 1 до 730 дней.</p>';return;}const fullEnd=b;const pageOffset=+(host.dataset.factOffset||0);a=Math.min(b,Math.max(a,a+pageOffset*14*DAY));b=Math.min(b,a+13*DAY);const days=[];for(let d=a;d<=b;d+=DAY)days.push(new Date(d).toISOString().slice(0,10));const number=n=>Number(n||0).toLocaleString('ru-RU');host.innerHTML=`<p class="fact-note"><button type="button" id="factPrev" ${pageOffset<=0?'disabled':''}>← 14 дней</button> ${days[0]} — ${days.at(-1)} <button type="button" id="factNext" ${b>=fullEnd?'disabled':''}>14 дней →</button><br>Дневной прирост объёма. Новое число заменяет запись дня; пустая ячейка удаляет её. Процент считается по объёму; исходное выполненное учитывается отдельно. Ввод открыт на любые даты. В готовности учитываются объёмы до выбранной даты включительно.</p><table class="fact-calendar"><thead><tr><th>Работа / расположение</th><th>Готово</th>${quantity()?'<th>Выполнено / объём</th>':''}${days.map(d=>`<th class="${new Date(d+'T00:00:00Z').getUTCDay()===0?'sunday-date':''}">${d.slice(8)}.${d.slice(5,7)}</th>`).join('')}</tr></thead><tbody>${tasks.filter(t=>!t.summary).map(t=>`<tr><td><b>${esc(t.name)}</b><small>${esc(t.context||'')}</small></td><td>${t.percentLabel||'0%'}</td>${quantity()?`<td>${number(done(t))} / ${t.vol??'—'} ${esc(t.unit)}</td>`:''}${days.map(d=>`<td class="${new Date(d+'T00:00:00Z').getUTCDay()===0?'sunday-band':''}">${editable?`<input type="number" min="0" step="any" data-fact-task="${esc(t.id)}" data-fact-day="${d}" value="${t.facts?.[d]??''}" aria-label="${esc(t.name)} ${d}" title="${esc(t.unit||'Укажите единицу и объём в карточке работы')}">`:esc(t.facts?.[d]??'')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;host.querySelector('#factPrev').onclick=()=>{host.dataset.factOffset=Math.max(0,pageOffset-1);redraw();};host.querySelector('#factNext').onclick=()=>{host.dataset.factOffset=pageOffset+1;redraw();};host.querySelectorAll('[data-fact-task]').forEach(el=>{el.onkeydown=e=>{if(e.key==='Enter')el.blur();};el.onchange=async()=>{el.disabled=true;try{await save(el.dataset.factTask,el.dataset.factDay,el.value);}catch(e){alert(e.message||String(e));el.disabled=false;el.focus();}};});}
-root.GPR_WORKSPACE={renderMetrics,printMetricHistory,mount,options,dimensionFilters,selection,accepts,active,quantity,facts,asOf,done,putFact,quantityCell,title,printControls,configurePrint,printOptions,pageEstimate,calendar,esc};
+root.GPR_WORKSPACE={renderMetrics,printMetricHistory,mount,options,dimensionFilters,refreshFilters,filterChanged,clearFilters,selection,accepts,active,quantity,facts,asOf,done,putFact,quantityCell,title,printControls,configurePrint,printOptions,pageEstimate,calendar,esc};
 })(window);
 
 

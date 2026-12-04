@@ -72,9 +72,15 @@
     const type=link.linkType||'FS',pStart=type==='SS'||type==='SF',sFinish=type==='FF'||type==='SF';
     const pd=pStart?p.start:p.finish,sd=sFinish?s.finish:s.start;
     if(pd<a.from||pd>a.to||sd<a.from||sd>a.to)return null;
-    const x1=a.x(pd,!pStart),x2=a.x(sd,sFinish),y1=headerHeight+pi*rowHeight+34,y2=headerHeight+si*rowHeight+34;
-    const exit=x1+(pStart?-10:10),entry=x2+(sFinish?10:-10),midY=(y1+y2)/2;
-    return {type,x1,x2,y1,y2,path:`M ${x1} ${y1} H ${exit} V ${midY} H ${entry} V ${y2} H ${x2}`};
+    const box=(r,index)=>{
+      const task=rows[index],y=headerHeight+index*rowHeight;
+      const start=a.x(r.start),end=a.x(r.finish,true);
+      return task.isMilestone?{start:start-4,end:start+14,top:y+24,bottom:y+44,y:y+34}
+        :{start,end:Math.max(end,start+2),top:y+27,bottom:y+43,y:y+35};
+    };
+    const types={FS:'ОН',SS:'НН',FF:'ОО',SF:'НО'};
+    const route=window.GPR_LINKS.route(box(p,pi),box(s,si),types[type],0,{width:a.width});
+    return {type,x1:route.x1,x2:route.x2,y1:route.y1,y2:route.y2,path:route.d};
   }
   // Week/month bars are daily PEAKS, never sums or averages of headcounts.
   function aggregate(load,pool,a){

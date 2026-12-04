@@ -24,9 +24,10 @@ assert.equal(W.selection('names').length,0);
 assert.match(names.querySelector('summary').textContent,/все$/);
 assert.equal(names.querySelector('.multi-options label').hidden,false);
 
+W.clearFilters();
 const mockup=fs.readFileSync(__dirname+'/mockup.js','utf8');
-const refresh=mockup.slice(mockup.indexOf('let workOptionsSource;'),mockup.indexOf('function render(){'));
-vm.runInContext('let shown=null; const W=window.GPR_WORKSPACE; const isFinishing=()=>false; const refreshFinishingFilters=()=>{};\n'+refresh,c);
+const refresh=mockup.slice(mockup.indexOf('function refreshWorkOptions('),mockup.indexOf('function render(){'));
+vm.runInContext('let shown=null; const W=window.GPR_WORKSPACE; const isFinishing=()=>false; const isLifts=()=>false; const isCombined=()=>false; const isParking=()=>false; const workScope=()=>()=>true; const $=id=>document.getElementById(id);\n'+refresh,c);
 vm.runInContext('shown={tasks:[{name:"Работа из архива"}]};refreshWorkOptions();',c);
 assert.deepEqual(displayed(),['Работа из архива']);
 vm.runInContext('shown={tasks:[{name:"Работа текущего графика"}]};refreshWorkOptions();',c);
@@ -34,7 +35,6 @@ assert.deepEqual(displayed(),['Работа текущего графика']);
 vm.runInContext('shown=null;refreshWorkOptions();',c);
 assert.deepEqual(displayed(),[]);
 
-document.querySelector('[data-key="liftGroups"] [data-clear]').onclick();
 const finishing=require('./finishing-ui');
 const byOldType=[
  ['Устройство штукатурки',1],['Штукатурка стен',3],['Штукатурка стен ЛК этапа 2',3],
@@ -60,3 +60,26 @@ assert(optionValues().includes('Штукатурка стен обновлённ
 assert.equal(W.selection('fin-type').length,0);
 toggle('fin-type','Штукатурка стен обновлённая');
 assert.deepEqual([...edited,distinct,ceiling].filter(W.accepts),edited);
+
+W.clearFilters();
+W.refreshFilters(tasks,{specs:[]});
+const scopedSpecs=specs.map((spec,level)=>({...spec,level}));
+const filterValues=key=>[...document.querySelectorAll(`[data-key="${key}"] .multi-options input`)].map(el=>el.value);
+W.refreshFilters(tasks,{specs:scopedSpecs});
+toggle('buildings','ГК');
+W.refreshFilters(tasks,{specs:scopedSpecs});
+assert.deepEqual(filterValues('liftGroups'),['g1']);
+assert.deepEqual(filterValues('names'),['Монтаж']);
+assert.deepEqual(filterValues('contractors'),['А']);
+toggle('liftGroups','g1');
+toggle('buildings','Ресторан');
+toggle('buildings','ГК',false);
+W.refreshFilters(tasks,{specs:scopedSpecs});
+assert.deepEqual(filterValues('liftGroups'),['g2']);
+assert.deepEqual([...W.selection('liftGroups')],[]);
+assert.deepEqual(tasks.filter(W.accepts).map(t=>t.id),['2']);
+assert.deepEqual(filterValues('names'),['ПНР']);
+toggle('names','ПНР');
+W.refreshFilters(tasks,{specs:scopedSpecs,visible:()=>false});
+assert.deepEqual([...W.selection('names')],['ПНР']);
+assert.deepEqual(filterValues('contractors'),[]);

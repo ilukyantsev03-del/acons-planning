@@ -116,27 +116,28 @@ function inFacadePeriod(r){
   const p=facadePeriod();
   return !$('facadePeriodOnly').checked||!p||!!r&&r.s<=p.finish&&r.f>=p.start;
 }
+function facadeScope(ignoreKpi,dates,complete){
+ const q=ui.q.trim().toLowerCase(),horizon=complete?0:+$('lookAhead').value;
+ const day=dn($('cutDate').value||isoOf(TODAY));
+ return t=>{
+  const r=dates(t);
+  if(!complete&&!inFacadePeriod(r))return false;
+  if(q&&!((t.name||'').toLowerCase().includes(q)||(t.contractor||'').toLowerCase().includes(q)||(t.filterStageLabel||stageOf(t)?.name||'').toLowerCase().includes(q)||('#'+t.num)===q))return false;
+  if(horizon&&(!r||!(r.s<=day+horizon-1&&r.f>=day)&&!($('includeOverdue').checked&&!t._m?.complete&&r.f<day)))return false;
+  return complete||ignoreKpi||!ui.kpi||kpiTest(ui.kpi,t,r);
+ };
+}
 function filtered(ignoreKpi,dates=S,complete=false){
-  const q=ui.q.trim().toLowerCase();
-  return Object.values(tasks).filter(t=>{
-    if(!W.accepts(t)||!complete&&!inFacadePeriod(dates[t.id]))return false;
-    if(ui.cat&&t.cat!==ui.cat) return false;
-    if(ui.stage&&t.stage!==ui.stage) return false;
-    if(ui.type&&t.type!==ui.type) return false;
-    if(ui.con){ if(ui.con==='__none'){ if(t.contractor) return false } else if(t.contractor!==ui.con) return false }
-    if(q&&!((t.name||'').toLowerCase().includes(q)||(t.contractor||'').toLowerCase().includes(q)||(stageOf(t)?.name||'').toLowerCase().includes(q)||('#'+t.num)===q)) return false;
-    const horizon=complete?0:+$('lookAhead').value,r=dates[t.id];if(horizon){const a=dn($('cutDate').value||isoOf(TODAY));if(!r||!((r.s<=a+horizon-1&&r.f>=a)||($('includeOverdue').checked&&!t._m.complete&&r.f<a)))return false;}
-    if(!complete&&!ignoreKpi&&ui.kpi&&!kpiTest(ui.kpi,t)) return false;
-    return true;
-  });
+ const scope=facadeScope(ignoreKpi,t=>dates[t.id],complete);
+ return Object.values(tasks).filter(t=>W.accepts(t)&&scope(t)&&(!ui.cat||t.cat===ui.cat)&&(!ui.stage||t.stage===ui.stage)&&(!ui.type||t.type===ui.type)&&(!ui.con||(ui.con==='__none'?!t.contractor:t.contractor===ui.con)));
 }
 const KPIS=[
   ['crit','Критический путь','k-crit'],['run','Идёт сейчас','k-run'],['late','Отстаёт от плана','k-late'],['over','Срок прошёл, не закрыто','k-over'],
   ['soon','Старт в ближайшие 14 дней','k-soon'],['nocon','Без подрядчика','k-nocon'],['nodate','Без сроков','k-nodate'],['done','Выполнено','k-done'],['all','Всего в выборке','k-all']];
-function kpiTest(k,t){
-  const m=t._m, r=S[t.id];
+function kpiTest(k,t,r=S[t.id]){
+  const m=t._m;
   switch(k){
-    case 'crit': return isCrit(t);
+    case 'crit': return t.filterCritical??isCrit(t);
     case 'run': return r&&!m.complete&&r.s<=TODAY&&r.f>=TODAY;
     case 'late': return m.st==='late';
     case 'over': return m.st==='over';
@@ -155,21 +156,22 @@ function renderKpis(){
     return `<button class="kpi ${c}${on?' on':''}" data-k="${k}"><b>${n}</b><span>${l}</span></button>`;
   }).join('');
 }
-function fillSelect(el,opts,cur,allLabel){
-  el.innerHTML=`<option value="">${allLabel}</option>`+opts.map(([v,l])=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(l)}</option>`).join('');
-}
-function renderFilters(){
-  W.options(Object.values(tasks));
-  const st=Object.values(stages).sort((a,b)=>a.order-b.order);
-  if(ui.stage&&!stages[ui.stage])ui.stage='';
-  fillSelect($('fStage'),st.map(s=>[s.id,s.short||s.name]),ui.stage,'Все этапы');
-  const types=[...new Set(Object.values(tasks).map(t=>t.type).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
-  if(ui.type&&!types.includes(ui.type))ui.type='';
-  fillSelect($('fType'),types.map(x=>[x,x]),ui.type,'Все виды работ');
-  const cons=[...new Set(Object.values(tasks).map(t=>t.contractor).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
-  if(ui.con&&ui.con!=='__none'&&!cons.includes(ui.con))ui.con='';
-  fillSelect($('fCon'),[['__none','Без подрядчика'],...cons.map(x=>[x,x])],ui.con,'Все подрядчики');
-  $('fCat').value=ui.cat;
+const facadeCategories=[['facade','Только фасад'],['glass','Только светопрозрачные'],['prep','Леса и подготовка'],['other','Смежные работы и вехи']];
+function renderFilters(cutRows){
+ const rows=cutRows||Object.values(tasks),distinct=values=>[...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
+ const labels=new Map(Object.values(stages).sort((a,b)=>a.order-b.order).map(s=>[s.id,s.short||s.name]));
+ for(const t of rows)if(t.stage&&!labels.has(t.stage))labels.set(t.stage,t.filterStageLabel||t.stage);
+ const selects=[
+  ['cat','fCat','Все работы',facadeCategories,t=>t.cat,0],
+  ['stage','fStage','Все этапы',[...labels],t=>t.stage,1],
+  ['type','fType','Все виды работ',distinct(rows.map(t=>t.type)).map(v=>[v,v]),t=>t.type],
+  ['con','fCon','Все подрядчики',[['__none','Без подрядчика'],...distinct(rows.map(t=>t.contractor)).map(v=>[v,v])],t=>t.contractor||'__none']
+ ].map(([key,id,allLabel,items,valueOf,level])=>({
+  key:id,select:$(id),allLabel,items:items.map(([value,label])=>({value,label})),valueOf,level,
+  selected:ui[key],setValue:value=>{ui[key]=value;}
+ }));
+ const dates=cutRows?t=>t.start&&t.finish?{s:dn(t.start),f:dn(t.finish)}:null:t=>S[t.id];
+ W.refreshFilters(rows,{selects,visible:facadeScope(false,dates,false)});
 }
 
 // ---------- gantt ----------
@@ -227,11 +229,11 @@ function subtitle(t){
   const r=S[t.id]; if(r&&innerWidth<=760) parts.push(t.finishOnly?'Завершено '+fmt(r.f):fmt(r.s)+'–'+fmt(r.f));
   return parts.filter(Boolean).join(', ');
 }
-let rowY={}, visibleIds=[];
+let visibleIds=[];
 function render(){
   if(!loaded.tasks||!loaded.stages) return;
   updateRateColumns();
-  compute(); renderKpis(); renderFilters();renderSelectionMetrics();if(facadeView==='cut'){cuts.render();return;}if(window.GPR_WORKSPACE.facts()){range();window.GPR_WORKSPACE.calendar($('gwrap'),filtered(false).map(t=>({...t,context:subtitle(t),percentLabel:nf(t._m.pct*100)+'%'})),$('lookAhead').value?$('cutDate').value:isoOf(T0),$('lookAhead').value?isoOf(dn($('cutDate').value)+ +$('lookAhead').value-1):isoOf(T1),canWrite,saveCalendarFact);return;}if(facadeView==='cut'){cuts.render();return;}
+  compute(); if(facadeView==='cut'){cuts.render();renderKpis();return;}renderFilters();renderKpis();renderSelectionMetrics();if(window.GPR_WORKSPACE.facts()){range();window.GPR_WORKSPACE.calendar($('gwrap'),filtered(false).map(t=>({...t,context:subtitle(t),percentLabel:nf(t._m.pct*100)+'%'})),$('lookAhead').value?$('cutDate').value:isoOf(T0),$('lookAhead').value?isoOf(dn($('cutDate').value)+ +$('lookAhead').value-1):isoOf(T1),canWrite,saveCalendarFact);return;}
   $('ttl').textContent=settings.title||'График фасадных работ';
   range();holidays.update();px=PX[ui.zoom];
   const W=(T1-T0+1)*px;
@@ -263,7 +265,7 @@ function render(){
   while(i<cnt.length){const lv=lvOf(cnt[i]);let j=i;while(j<cnt.length&&lvOf(cnt[j])===lv&&who[j]===who[i])j++;
     if(lv>0)ld+=`<div class="lseg" style="left:${i*px}px;width:${(j-i)*px}px;background:var(--l${lv})" title="${fmt(T0+i)}–${fmt(T0+j-1)}: ${esc(who[i])}"></div>`;i=j}
   // body
-  let body='',y=0; rowY={}; visibleIds=[];
+  let body='',y=0; visibleIds=[];
   const RH=$('compact').checked?38:48, GH=$('compact').checked?34:44;
   for(const g of gs){
     if(g.label!==null){
@@ -274,7 +276,7 @@ function render(){
     }
     for(const t of g.items){
       const r=S[t.id], m=t._m;
-      rowY[t.id]=y+RH/2; visibleIds.push(t.id);
+      visibleIds.push(t.id);
       const pc=Math.round(m.pct*100)+'%';
       let tr='';
       const crit=ui.crit!=='off'&&isCrit(t), dim=ui.crit!=='off'&&!crit;
@@ -310,18 +312,20 @@ function render(){
 }
 function drawLinks(){
   const svg=$('links'); if(!svg) return;
-  let out='<defs><marker id="ar" viewBox="0 0 6 6" refX="6" refY="3" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0L6,3L0,6z" class="arrowhead" fill="context-stroke" stroke="none"/></marker></defs>';
-  const vis=new Set(visibleIds);
+  let out='<defs><marker id="ar" viewBox="0 0 6 6" refX="6" refY="3" markerWidth="6" markerHeight="6" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0L6,3L0,6z" class="arrowhead" fill="context-stroke" stroke="none"/></marker></defs>';
+  const origin=svg.getBoundingClientRect(),boxes=new Map;
+  for(const bar of $('gbody').querySelectorAll('.trk > .bar,.trk > .ms')){
+    const r=S[bar.dataset.id];
+    boxes.set(bar.dataset.id,{...window.GPR_LINKS.box(bar.getBoundingClientRect(),origin),startDay:r.s,finishDay:r.f});
+  }
   for(const id of visibleIds){
-    const t=tasks[id], r=S[id]; if(!r) continue;
+    const t=tasks[id], targetBox=boxes.get(id); if(!targetBox) continue;
     for(const p of (t.preds||[])){
-      if(!vis.has(p.id)) continue;
+      const sourceBox=boxes.get(p.id);if(!sourceBox)continue;
       const hl=ui.sel&&(ui.sel===id||ui.sel===p.id);
       const cr=ui.crit!=='off'&&isCrit(t)&&tasks[p.id]&&isCrit(tasks[p.id]);
       if(!ui.links&&!hl&&!cr) continue;
-      const pr=S[p.id]; if(!pr) continue;
-      const box=(task,result)=>({start:X(result.s),end:X(result.f+1),y:rowY[task.id],milestone:!!task.ms,startDay:result.s,finishDay:result.f,dayWidth:px});
-      const link=window.GPR_LINKS.route(box(tasks[p.id],pr),box(t,r),p.type,+p.lag||0);
+      const link=window.GPR_LINKS.route(sourceBox,targetBox,p.type,+p.lag||0,{width:origin.width});
       const source=link.reversed?t:tasks[p.id], target=link.reversed?tasks[p.id]:t;
       const title=`${source.name} → ${target.name} · ${link.type}${p.lag?' · лаг '+p.lag+' дн.':''}${link.reversed?' · обратная запись, показано по ходу событий':''}`;
       out+=`<path class="dependency ${hl?'hl':cr?'cr':''}" data-from="${esc(source.id)}" data-to="${esc(target.id)}" data-type="${link.type}" data-reversed="${link.reversed}" d="${link.d}" marker-end="url(#ar)"><title>${esc(title)}</title></path>`;
@@ -436,10 +440,10 @@ $('deadline').onchange=async e=>{
   const v=e.target.value||null; settings.deadline=v; render();
   try{await db.doc('meta/settings').set(Object.assign({},settings,{deadline:v}));toast(v?'Срок сдачи: '+fmt(dn(v)):'Срок сдачи убран')}catch(err){handleWriteErr(err)}
 };
-$('fCat').onchange=e=>{ui.cat=e.target.value;render()};
-$('fStage').onchange=e=>{ui.stage=e.target.value;render()};
-$('fType').onchange=e=>{ui.type=e.target.value;render()};
-$('fCon').onchange=e=>{ui.con=e.target.value;render()};
+$('fCat').onchange=e=>{ui.cat=e.target.value;W.filterChanged('fCat');render()};
+$('fStage').onchange=e=>{ui.stage=e.target.value;W.filterChanged('fStage');render()};
+$('fType').onchange=e=>{ui.type=e.target.value;W.filterChanged('fType');render()};
+$('fCon').onchange=e=>{ui.con=e.target.value;W.filterChanged('fCon');render()};
 let qt;$('fSearch').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{ui.q=e.target.value;render()},150)};
 $('bToday').onclick=scrollToday;
 $('bCtl').onclick=()=>{const c=$('ctl').classList.toggle('show');$('bCtl').setAttribute('aria-expanded',c)};
@@ -449,7 +453,7 @@ $('bCollapse').onclick=()=>{if(cuts.active){cuts.toggleGroups();return;}
   else { groups(filtered(false)).forEach(g=>{if(g.label!==null)ui.collapsed.add(g.key)}) }
   render();
 };
-$('bReset').onclick=()=>{Object.assign(ui,{cat:'',stage:'',type:'',con:'',q:'',kpi:''});$('fSearch').value='';$('facadeRangeStart').value='';$('facadeRangeEnd').value='';$('facadePeriodOnly').checked=false;$('facadePeriodNotice').textContent='';render()};
+$('bReset').onclick=()=>{Object.assign(ui,{cat:'',stage:'',type:'',con:'',q:'',kpi:''});W.clearFilters();$('fSearch').value='';$('facadeRangeStart').value='';$('facadeRangeEnd').value='';$('facadePeriodOnly').checked=false;$('facadePeriodNotice').textContent='';render()};
 $('statusDate').value=isoOf(TODAY);
 $('facadeRangeStart').value=isoOf(TODAY-14);
 $('statusDate').onchange=e=>{if(e.target.value){TODAY=dn(e.target.value);render();scrollToday()}};
@@ -894,10 +898,10 @@ const store=new window.GPR_DATA.Store(client);
 let scheduleList=[],session=null,loadingSchedule=false,refreshingAuth=false;
 function facadeCutRows(data,onlyVisible=false,complete=false){
  const saved={tasks,stages};try{tasks=Object.fromEntries(data.tasks.map(t=>[t.id,clone(t)]));stages=Object.fromEntries(data.stages.map(t=>[t.id,clone(t)]));compute();
- const rows=[];for(const g of groups(onlyVisible?filtered(false,S,complete):Object.values(tasks))){const groupId=g.label===null?null:'cut-group-'+ui.group+'-'+(ui.group==='stage'?(stages[g.key]?.order??g.key):g.key);if(groupId)rows.push({id:groupId,name:g.label,parent:null,summary:true,start:g.s==null?null:isoOf(g.s),finish:g.f==null?null:isoOf(g.f),order:rows.length,depth:0});for(const t of g.items){const r=S[t.id];rows.push({...t,id:t.id,parent:groupId,summary:false,order:rows.length,depth:groupId?1:0,context:[stages[t.stage]?.short,t.section,t.contractor].filter(Boolean).join(' · '),start:startOf(t,r)==null?null:isoOf(startOf(t,r)),finish:finishOf(t,r)==null?null:isoOf(finishOf(t,r))});}}return rows;
+ const rows=[];for(const g of groups(onlyVisible?filtered(false,S,complete):Object.values(tasks))){const groupId=g.label===null?null:'cut-group-'+ui.group+'-'+(ui.group==='stage'?(stages[g.key]?.order??g.key):g.key);if(groupId)rows.push({id:groupId,name:g.label,parent:null,summary:true,start:g.s==null?null:isoOf(g.s),finish:g.f==null?null:isoOf(g.f),order:rows.length,depth:0});for(const t of g.items){const r=S[t.id];rows.push({...t,id:t.id,parent:groupId,summary:false,filterStageLabel:stageOf(t)?.name,filterCritical:isCrit(t),order:rows.length,depth:groupId?1:0,context:[stages[t.stage]?.short,t.section,t.contractor].filter(Boolean).join(' · '),start:startOf(t,r)==null?null:isoOf(startOf(t,r)),finish:finishOf(t,r)==null?null:isoOf(finishOf(t,r))});}}return rows;
  }finally{tasks=saved.tasks;stages=saved.stages;compute();}
 }
-const cuts=new window.GPR_CUTS.Controller({client,id:()=>store.scheduleId,normalize:d=>facadeCutRows(d),visible:d=>facadeCutRows(d,true),metricRows:d=>facadeCutRows(d,true,true),canEdit:()=>canWrite&&!store.writing,archiveTasks:id=>taskBatch.archive(id),onBaselineChanged:record=>{
+const cuts=new window.GPR_CUTS.Controller({client,id:()=>store.scheduleId,normalize:d=>facadeCutRows(d),updateFilters:renderFilters,visible:d=>facadeCutRows(d,true),metricRows:d=>facadeCutRows(d,true,true),canEdit:()=>canWrite&&!store.writing,archiveTasks:id=>taskBatch.archive(id),onBaselineChanged:record=>{
  if(record.id!=='baseline')return;
  store.rows.set(store.key('meta',record.id),record);
  baseline=record.data;

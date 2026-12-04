@@ -1,6 +1,6 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-function api(){const c={window:{},Date,console};vm.createContext(c);for(const f of ['planning-core','planning-gantt'])vm.runInContext(fs.readFileSync(__dirname+'/../js/'+f+'.js','utf8'),c);return {G:c.window.LIV_GANTT,P:c.window.LIV_PLANNING};}
+function api(){const c={window:{},Date,console};vm.createContext(c);vm.runInContext(fs.readFileSync(__dirname+'/../gpr/links.js','utf8'),c);for(const f of ['planning-core','planning-gantt'])vm.runInContext(fs.readFileSync(__dirname+'/../js/'+f+'.js','utf8'),c);return {G:c.window.LIV_GANTT,P:c.window.LIV_PLANNING};}
 const manual=(start='2026-10-19',days=2)=>({mode:'manual',manual:days,start,calendar:'7x0',resources:2,pool:'Буровые'});
 test('Шкала: високосный февраль, неполная неделя, край полосы и крупный масштаб',()=>{
  const {G}=api(),a=G.axis('2028-02-27','2028-03-02','day');assert.equal(a.cells.length,5);assert.equal(a.x('2028-03-02',true),a.width);assert.equal(a.x('2028-02-28'),42);assert.equal(a.x('2028-02-26'),0);

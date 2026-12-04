@@ -209,8 +209,44 @@ function factsHtml(pages,o){return pages.map((p,index)=>{const days=[];for(let d
 function linkNotes(t,page,index,pages){return (t.preds||[]).filter(p=>{const src=page.rows.find(x=>x.id===p.id);return !src||day(p.type[0]==='Н'?src.start:src.finish)<page.start||day(p.type[0]==='Н'?src.start:src.finish)>page.end;}).map(p=>{let n=pages.findIndex(q=>q.start===page.start&&q.rows.some(x=>x.id===p.id));if(n<0)n=pages.findIndex(q=>q.rows.some(x=>x.id===p.id));return `<small class="report-link-note">Связь: ${esc(p.label||p.id)} · ${esc(p.type)} · ${n===index?'за пределами периода':n<0?'вне выборки':'лист '+(n+1)}</small>`;}).join('');}
 function cutHtml(pages,o){const cols=[...dependencyColumns(o).filter(c=>c.key==='number').map(c=>[c.key,c.label]),['name',o.showTaskNames===false?'Зона / расположение':'Работа / расположение'],...(o.showContractor?[['contractor','Подрядчик']]:[]),...(o.showComment?[['comment','Комментарий']]:[]),...(o.showProgress!==false?[['progress','Готово, %']]:[]),...(o.showQuantity?[['quantity','Выполнено / объём']]:[]),...(o.showDuration!==false?[['duration','Дней']]:[]),...(o.dateLayout?dateColumns(o).map(c=>[c.key,c.label]):[...(o.showBaseline!==false?[['baseStart','Базовое начало'],['baseFinish','Базовое окончание']]:[]),...(o.showCurrent!==false?[['start','Текущее начало'],['finish','Текущее окончание']]:[])]),...(o.showShift!==false?[['shiftStart','Сдвиг начала, дн.'],['shiftFinish','Сдвиг окончания, дн.']]:[]),...dependencyColumns(o).filter(c=>c.key!=='number').map(c=>[c.key,c.label])];
  return pages.map((p,index)=>`<section class="report-page report-cut ${o.compactWorkNames?'report-mockup':''} ${o.hideHeader?'no-report-header':''}" data-paper="${o.paper||'A3'}"><header><div><span class="report-eyebrow">СРЕЗ К БАЗОВОМУ ПЛАНУ</span>${printHeading(o)}</div><div class="report-period">На ${esc(o.date)}</div></header><div class="report-meta">Базовый план: ${esc(o.baseline||'не задан')}</div>${overallProgressHtml(o)}${reportMetricsHtml(o)}<div class="report-calendar-wrap"><table class="report-table report-cut-table"><colgroup>${cols.map(([key])=>`<col style="width:${cols.length===1?100:key==='name'?32:key==='comment'&&cols.length>2?commentWidth:(68-(o.showComment&&cols.length>2?commentWidth:0))/(cols.length-1-(o.showComment&&cols.length>2?1:0))}%">`).join('')}</colgroup><thead><tr>${cols.map(([key,title])=>heading(title,key.startsWith('base')?'report-base-heading':key==='start'||key==='finish'||key==='currentDates'?'report-current-heading':'')).join('')}</tr></thead><tbody>${p.rows.map(t=>`<tr class="${t.summary?'report-group':''} ${esc(t.category||'')}">${cols.map(([key])=>['number','predecessors','successors'].includes(key)?dependencyCell(t,key):key==='name'?`<td class="report-name">${nameHtml(t,o)}</td>`:key==='contractor'?contractorCell(t):key==='comment'?commentCell(t):key==='progress'?`<td class="report-progress">${esc(t.summary?t.progress??'—':t.progress==null||t.progress==='—'?'0%':t.progress)}</td>`:key==='quantity'?`<td class="report-quantity">${t.summary?'':esc(t.quantity??'—')+' '+esc(t.unit||'')}</td>`:key==='duration'?`<td class="report-duration">${esc(t.duration??'—')}</td>`:key==='shiftStart'?shiftCell(delta(t.start,t.baseStart)):key==='shiftFinish'?shiftCell(delta(t.finish,t.baseFinish)):o.dateLayout&&dateColumns(o).some(c=>c.key===key)?dateCell(t,dateColumns(o).find(c=>c.key===key),o):`<td class="report-dates ${key.startsWith('base')?'report-base-column':'report-current-column'}">${t[key]?fmt(day(t[key])):'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div><footer><span>+ позже базового плана; − раньше. Состояние на выбранную дату.${esc(dependencyLegend(o))}</span><span>Лист ${(p.combinedPageIndex??index)+1} из ${p.combinedPageCount??pages.length}</span></footer></section>`).join('');}
-function drawLinks(document){const root=document.getElementById('printRoot');if(root.dataset.links!=='1')return;for(const page of root.querySelectorAll('.report-page:not(.report-cut)')){page.querySelector('.report-arrows')?.remove();const wrap=page.querySelector('.report-calendar-wrap'),grid=page.querySelector('.report-grid');if(!wrap||!grid)continue;const zoom=wrap.getBoundingClientRect().width/wrap.offsetWidth||1,rect=el=>{const r=el.getBoundingClientRect();return Object.fromEntries(['left','right','top','bottom','width','height'].map(k=>[k,r[k]/zoom]));};const wr=rect(wrap),gr=rect(grid);if(!wr.width)continue;const nodes=new Map([...page.querySelectorAll('tr[data-report-id]')].map(tr=>[tr.dataset.reportId,tr]));const defs=page.querySelector('script.report-deps');if(!defs)continue;const data=JSON.parse(defs.textContent);const by=new Map(data.map(t=>[t.id,t]));const box=id=>{const bar=nodes.get(id)?.querySelector('.report-bar,.report-ms');if(!bar)return null;const r=rect(bar),t=by.get(id),mid=(r.left+r.right)/2-gr.left;return {start:t.milestone?mid:r.left-gr.left,end:t.milestone?mid:r.right-gr.left,y:(r.top+r.bottom)/2-wr.top,startDay:day(t.start)/DAY,finishDay:day(t.finish)/DAY,milestone:!!t.milestone,dayWidth:0};};let paths='';for(const t of data){const target=box(t.id);if(!target)continue;for(const pred of t.preds||[]){const source=box(pred.id),st=by.get(pred.id);if(!source||!st)continue;const a=day(pred.type[0]==='Н'?st.start:st.finish),b=day(pred.type[1]==='Н'?t.start:t.finish);if(a<+page.dataset.start||a>+page.dataset.end||b<+page.dataset.start||b>+page.dataset.end)continue;const density=Math.min(1,rect(nodes.get(t.id)).height/22),scaled=b=>({...b,start:b.start/density,end:b.end/density,y:b.y/density,dayWidth:b.dayWidth/density});const route=rootWindow().GPR_LINKS.route(scaled(source),scaled(target),pred.type,pred.lag);paths+=`<path d="${route.d}" transform="scale(${density})" vector-effect="non-scaling-stroke" marker-end="url(#report-arrow-${page.dataset.page})"/>`;}}
- const layer=document.createElement('div');const labelled=!!page.querySelector('.report-resource-label');layer.className='report-arrows'+(labelled?' report-arrows-labelled':'');Object.assign(layer.style,{left:(gr.left-wr.left)+'px',width:gr.width+'px',height:wr.height+'px'});layer.innerHTML=`<svg viewBox="0 0 ${gr.width} ${wr.height}" width="100%" height="100%"><defs><marker id="report-arrow-${page.dataset.page}" viewBox="0 0 6 6" refX="6" refY="3" markerWidth="${labelled?4:5}" markerHeight="${labelled?4:5}" orient="auto"><path class="arrow-fill" d="M0,0L6,3L0,6z"/></marker></defs>${paths}</svg>`;wrap.appendChild(layer);}}
+function drawLinks(document){
+ const root=document.getElementById('printRoot'),geometry=rootWindow().GPR_LINKS;
+ for(const page of root.querySelectorAll('.report-page')){
+  page.querySelector('.report-arrows')?.remove();
+  if(root.dataset.links!=='1'||!geometry)continue;
+  const wrap=page.querySelector('.report-calendar-wrap'),grid=page.querySelector('.report-grid'),defs=page.querySelector('script.report-deps');
+  if(!wrap||!grid||!defs)continue;
+  const zoom=wrap.getBoundingClientRect().width/wrap.offsetWidth||1;
+  const rect=el=>{const r=el.getBoundingClientRect();return Object.fromEntries(['left','right','top','bottom','width','height'].map(k=>[k,r[k]/zoom]));};
+  const wr=rect(wrap),gr=rect(grid);if(!wr.width)continue;
+  const data=JSON.parse(defs.textContent),by=new Map(data.map(t=>[t.id,t])),boxes=new Map;
+  for(const row of page.querySelectorAll('tr[data-report-id]')){
+   const t=by.get(row.dataset.reportId),bar=row.querySelector('.report-bar,.report-ms');
+   if(t&&bar)boxes.set(t.id,{...geometry.box(rect(bar),{left:gr.left,top:wr.top}),startDay:day(t.start)/DAY,finishDay:day(t.finish)/DAY});
+  }
+  const marker='report-arrow-'+page.dataset.page,paths=[];
+  const labelled=!!page.querySelector('.report-resource-label');
+  const start=+page.dataset.start,end=+page.dataset.end,seen=new Set;
+  for(const t of data){
+   const target=boxes.get(t.id);if(!target)continue;
+   for(const pred of t.preds||[]){
+    const source=boxes.get(pred.id),st=by.get(pred.id);if(!source||!st)continue;
+    const type=pred.type||'ОН',a=day(type[0]==='Н'?st.start:st.finish),b=day(type[1]==='Н'?t.start:t.finish);
+    if(a<start||a>end||b<start||b>end)continue;
+    const {d}=geometry.route(source,target,type,pred.lag,{clearance:labelled?6:8,width:gr.width});
+    if(seen.has(d))continue;
+    seen.add(d);
+    paths.push(`<path d="${d}" marker-end="url(#${marker})"/>`);
+   }
+  }
+  if(!paths.length)continue;
+  const layer=document.createElement('div'),size=labelled?4:5;
+  layer.className='report-arrows'+(labelled?' report-arrows-labelled':'');
+  Object.assign(layer.style,{left:(gr.left-wr.left)/wr.width*100+'%',width:gr.width/wr.width*100+'%',height:'100%'});
+  layer.innerHTML=`<svg viewBox="0 0 ${gr.width} ${wr.height}" preserveAspectRatio="none" width="100%" height="100%"><defs><marker id="${marker}" viewBox="0 0 6 6" refX="6" refY="3" markerWidth="${size}" markerHeight="${size}" orient="auto" markerUnits="userSpaceOnUse"><path class="arrow-fill" d="M0,0L6,3L0,6z"/></marker></defs>${paths.join('')}</svg>`;
+  wrap.appendChild(layer);
+ }
+}
 function fitPages(document){const root=document.getElementById('printRoot'),pages=[...root.querySelectorAll('.report-page')];if(!pages.length||root.getClientRects&&!root.getClientRects().length)return;
  const fill=root.dataset.fillHeight==='1',fit=root.dataset.fit==='1';
  for(const page of pages){page.classList.toggle('report-fill-height',fill);page.style.setProperty('--report-fit','1');page.style.removeProperty('--report-row-height');const wrap=page.querySelector('.report-calendar-wrap');if(wrap){
@@ -312,8 +348,14 @@ function preview(document,rows,options){
  document.getElementById('reportClose').onclick=()=>{if(frame!==null)window.cancelAnimationFrame(frame);flushPrintLayout=()=>{};close(document);};return pages;
 }
 if(typeof window!=='undefined'){
- // Print uses the already fitted physical page dimensions. Reflowing fragmented print pages changes measurements and can create blank sheets.
- window.addEventListener('beforeprint',()=>flushPrintLayout());
+ // Measure the arrows again for paper without repaginating the already fitted sheets.
+ window.addEventListener('beforeprint',()=>{
+  flushPrintLayout();
+  if(document.body.classList.contains('report-preview'))drawLinks(document);
+ });
+ window.addEventListener('afterprint',()=>window.requestAnimationFrame(()=>{
+  if(document.body.classList.contains('report-preview'))drawLinks(document);
+ }));
 }
 root.GPR_REPORT={isCombinedPrint,combinedRows,combinedPlan,combinedPageOptions,markContinuations,isReadableMockup,mockupFontSize,mockupPart,readableMockupPlan,repaginateMockup,barThickness,fittedBarThickness,fitBarThickness,calendarArtwork,ganttWidth,timelineColumns,dependencyColumns,dependencyRows,dependencyCell,dependencyLegend,overallProgressHtml,reportMetricsHtml,refreshGroups,metrics,metricsHtml,progressValue,sectionRows,finishingRows,calendarScale,overlaps,filterRows,plan,html,printHeading,prepare,preview,close,replacePages,drawLinks,fitPages};if(typeof module!=='undefined')module.exports=root.GPR_REPORT;
 })(typeof window!=='undefined'?window:globalThis);
