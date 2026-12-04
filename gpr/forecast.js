@@ -165,6 +165,13 @@
  const preview=$('forecastPreview'),sheets=$('previewSheets'),previewPaper=$('previewPaper'),layout=$('previewLayout');
  const sliders=['previewFont','previewRows','previewDetailRows','previewWidth','previewZoom'].map($);
  const fillGantt=$('previewFillGantt'),fillDetail=$('previewFillDetail');
+ let previewTitle='',previewTitleSize=16;
+ function sheetTitle(){
+  const title=clone($('reportTitle'));
+  title.dataset.printTitle='';
+  title.textContent=previewTitle;
+  return title;
+ }
  const clone=node=>{
   const copy=node.cloneNode(true);
   if(copy.id){copy.classList.add('sheet-'+copy.id);copy.removeAttribute('id');}
@@ -202,7 +209,7 @@
   const box={width:a4?277:400,height:a4?189:276};
   for(const [property,value] of Object.entries({
    '--sheet-width':box.width+'mm','--sheet-height':box.height+'mm',
-   '--print-font':font/100,'--print-rows':rows/100,'--print-detail-rows':detailRows/100,'--print-table-width':width+'%','--preview-zoom':zoom/100
+   '--print-title-size':previewTitleSize+'pt','--print-font':font/100,'--print-rows':rows/100,'--print-detail-rows':detailRows/100,'--print-table-width':width+'%','--preview-zoom':zoom/100
   }))sheets.style.setProperty(property,value);
   let style=$('printSize');
   if(!style){style=document.createElement('style');style.id='printSize';document.head.append(style);}
@@ -216,7 +223,7 @@
   let page=addPage();
   const gantt=$('gantt'),ganttHeader=clone(gantt.firstElementChild);
   const overview=continued=>{
-   const title=clone($('reportTitle'));page.append(title);
+   page.append(sheetTitle());
    if(!continued){page.append(clone($('assumptions')),clone($('kpis')));if(!$('comparison').hidden)page.append(clone($('comparison')));}
    const h=document.createElement('h3');h.textContent=continued?'Диаграмма Ганта · продолжение':'Диаграмма Ганта';
    page.append(h);
@@ -236,6 +243,7 @@
    const matrixPart=(source,continued)=>{
     const section=document.createElement('section');section.className='sheet-detail';
     const title=document.createElement('h3');title.textContent=continued?'Работы внутри позиции · продолжение':'Работы внутри позиции';
+    if(!page.children.length)section.append(sheetTitle());
     section.append(title,clone(matrixCaption));
     if(matrixWarning)section.append(clone(matrixWarning));
     const table=clone(source);table.tBodies[0].replaceChildren();section.append(table);page.append(section);
@@ -281,6 +289,13 @@
   previewPaper.value=paper.value;
   if(!$('printDetail').checked)layout.value='none';
   else if(layout.value==='none')layout.value='auto';
+  previewTitle=$('reportTitle').textContent;
+  previewTitleSize=16;
+  window.GPR_PRINT_TITLE?.mount(preview.querySelector('.preview-tools'),{title:previewTitle,size:previewTitleSize,onChange:(title,size)=>{
+   previewTitle=title;
+   previewTitleSize=size;
+   schedulePreview();
+  }});
   preview.showModal();renderPreview();
  };
  $('previewPrint').onclick=()=>{

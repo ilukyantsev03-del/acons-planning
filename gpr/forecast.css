@@ -76,7 +76,7 @@ th{background:#e5eef7}th:first-child{text-align:left}
 #previewSheets{padding:14px;zoom:var(--preview-zoom,1)}
 .forecast-sheet{position:relative;box-sizing:border-box;width:var(--sheet-width);height:var(--sheet-height);padding:4mm 4mm 11mm;margin:0 auto 12mm;background:white;color:#16283b;box-shadow:0 3px 12px #253c5752;font-size:calc(10pt * var(--print-font));overflow:hidden}
 .forecast-sheet h2,.forecast-sheet h3{margin:0 0 2mm;line-height:1.15}
-.forecast-sheet h2{font-size:calc(16pt * var(--print-font))}
+.forecast-sheet h2{font-size:var(--print-title-size,calc(16pt * var(--print-font)))}
 .forecast-sheet h3{font-size:calc(12pt * var(--print-font));margin-top:2mm}
 .forecast-sheet p{margin:0 0 2mm;font-size:inherit}
 .forecast-sheet .sheet-kpis{display:flex;flex-wrap:wrap;margin:2mm 0 3mm;gap:2mm}

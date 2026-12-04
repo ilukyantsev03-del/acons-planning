@@ -136,3 +136,14 @@ test('Returning from print realigns the schedule selector with the open graph',(
  }
  assert.equal(closed,1);
 });
+
+test('Custom print titles survive layout rendering and are treated as plain text',()=>{
+ const {parseHTML}=require('linkedom'),title='Лифты <ГК> & Грязелечебница';
+ for(const mode of ['gantt','cut','facts','dynamics']){
+  const {document}=parseHTML(R.html(pages(full),{...options,mode,printTitleOverride:title}));
+  const heading=document.querySelector('[data-auto-print-title]');
+  assert.equal(heading.textContent,title);
+  assert.equal(heading.dataset.autoPrintTitle,options.title);
+  assert.equal(heading.children.length,0);
+ }
+});

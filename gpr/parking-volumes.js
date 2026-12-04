@@ -183,8 +183,8 @@ function fitSheets(rootEl,layout,requested){
  return scale;
 }
 
-function openPrint(ctx){
- if(state.panel!=='daily'){print(ctx);return;}
+function openPrint(ctx,titleDraft){
+ if(state.panel!=='daily'){print(ctx,dailyPrintSettings,titleDraft);return;}
  const doc=root.document;
  if(doc.querySelector('.parking-print-settings'))return;
  const dialog=doc.createElement('dialog');
@@ -230,12 +230,12 @@ function openPrint(ctx){
   const columns=Object.fromEntries(Object.keys(quantityColumns).map(key=>[key,form.querySelector('[name="'+key+'"]').checked]));
   dailyPrintSettings={paper:paper.value,orientation:orientation.value,mode:mode.value,scale:sheetScale(scale.value),days:Number(days.value),dateFont,columns};
   close();
-  print(ctx,dailyPrintSettings);
+  print(ctx,dailyPrintSettings,titleDraft);
  };
  dialog.showModal();
 }
 
-function print(ctx,settings=dailyPrintSettings){
+function print(ctx,settings=dailyPrintSettings,titleDraft={}){
  const doc=root.document,summary=state.panel==='summary',layout=sheetLayout(summary?{}:settings),chunks=[];
  const daysPerSheet=layout.days.includes(settings.days)?settings.days:layout.days.at(-1);
  const single=!summary&&settings.mode==='single';
@@ -258,6 +258,7 @@ function print(ctx,settings=dailyPrintSettings){
  if(!chunks.length)chunks.push('<p>Нет работ в выбранном интервале.</p>');
  const rootEl=doc.getElementById('printRoot');
  const title=summary?'Объёмы и ресурсы':'План / факт по дням';
+ const initialTitle='Многоуровневый паркинг · '+title;
  const orientationLabel=layout.orientation==='landscape'?'альбомная':'книжная';
  rootEl.innerHTML=`<div class="report-actions"><b>Паркинг · ${title} · ${layout.paper} · ${orientationLabel} · Листов: ${chunks.length}</b>
   ${summary?'':`<label class="report-width-control">Масштаб <input id="paPreviewScale" type="range" min="40" max="150" step="5" value="${sheetScale(settings.scale)}"><output id="paPreviewScaleValue"></output></label>
@@ -266,7 +267,7 @@ function print(ctx,settings=dailyPrintSettings){
   <button type="button" class="btn dark" id="paPrintNow">Печать / Сохранить PDF</button>
   <button type="button" class="btn" id="paPrintClose">Закрыть</button></div>`+chunks.map((body,i)=>`<section class="report-page parking-report${single?' pa-single-sheet':''}${summary?'':' pa-daily-sheet'}"
    data-paper="${layout.paper}" style="width:${layout.width}mm">
-   <header><h1>Многоуровневый паркинг · ${title}</h1><span>Состояние на ${fmt(ctx.asOf)}</span></header>
+   <header><h1>${esc(titleDraft.title||initialTitle)}</h1><span>Состояние на ${fmt(ctx.asOf)}</span></header>
    ${body}<footer><span>Воскресенье — выходной. Расчёт по текущим срокам и заполненным объёмам.</span><span>Лист ${i+1} из ${chunks.length}</span></footer>
   </section>`).join('');
  let style=doc.getElementById('printPageStyle');
@@ -274,8 +275,10 @@ function print(ctx,settings=dailyPrintSettings){
  style.textContent=`@page{size:${layout.paper} ${layout.orientation};margin:10mm}
   @media print{body.report-preview>#printRoot:has(>.parking-report),body>#printRoot>.parking-report{width:${layout.width}mm!important}}`;
  rootEl.dataset.links=rootEl.dataset.fit=rootEl.dataset.fillHeight='0';
+ rootEl.style.setProperty('--print-title-size',(titleDraft.size||14)+'pt');
  doc.body.classList.add('report-preview');
  rootEl.scrollTop=0;
+ let fitTitle=()=>{};
  if(!summary){
   const slider=doc.getElementById('paPreviewScale'),output=doc.getElementById('paPreviewScaleValue');
   const applyScale=()=>{
@@ -294,8 +297,17 @@ function print(ctx,settings=dailyPrintSettings){
    applyScale();
   };
   dateFont.oninput();
-  doc.getElementById('paSheetSettings').onclick=()=>openPrint(ctx);
+  fitTitle=applyScale;
+  doc.getElementById('paSheetSettings').onclick=()=>openPrint(ctx,titleDraft);
  }
+ root.GPR_PRINT_TITLE?.mount(rootEl.querySelector('.report-actions'),{
+  title:titleDraft.title||initialTitle,size:titleDraft.size||14,defaultTitle:initialTitle,defaultSize:14,onChange:(title,size)=>{
+   Object.assign(titleDraft,{title,size});
+   rootEl.style.setProperty('--print-title-size',size+'pt');
+   for(const heading of rootEl.querySelectorAll('.parking-report > header h1'))heading.textContent=title;
+   fitTitle();
+  }
+ });
  doc.getElementById('paPrintNow').onclick=()=>root.print();
  doc.getElementById('paPrintClose').onclick=()=>root.GPR_REPORT.close(doc);
 }
