@@ -17,3 +17,25 @@ test('An exact prefixed work number comes before partial matches and the existin
  assert.equal(document.querySelector('option').getAttribute('value'),'exact');
  assert.equal(document.querySelector('option[selected]').getAttribute('value'),'current');
 });
+
+test('Choosing a result collapses search, retains the selection and marks only real edits',()=>{
+ const {document}=parseHTML('<div data-pred><input class="predSearch"><select class="predId">'+
+  P.options(tasks,'a','b').html+'</select><input class="predLag"><small class="pred-search-count"></small></div>');
+ const row=document.querySelector('[data-pred]'),search=row.querySelector('.predSearch'),select=row.querySelector('.predId');
+ let selected='b',changes=0;
+ Object.defineProperty(select,'value',{get:()=>selected,set:value=>{selected=value;}});
+ Object.defineProperty(select,'size',{set:size=>select.setAttribute('size',size)});
+ P.bind(row,tasks,'a',()=>changes++);
+ search.value='25';
+ search.oninput();
+ assert(select.hasAttribute('size'));
+ assert.equal(changes,0);
+ search.onkeydown({key:'Enter',preventDefault(){}});
+ assert.equal(select.value,'c');
+ assert.equal(search.value,'');
+ assert(!select.hasAttribute('size'));
+ assert.equal(select.querySelector('option[selected]').textContent,'№ 25 · Монтаж дверей — Коридор');
+ assert.equal(changes,1);
+ row.querySelector('.predLag').oninput();
+ assert.equal(changes,2);
+});

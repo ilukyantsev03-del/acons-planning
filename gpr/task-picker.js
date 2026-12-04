@@ -6,14 +6,53 @@ function catalog(tasks){if(cache.has(tasks))return cache.get(tasks);const by=new
  walk(null);for(const t of tasks)if(!visited.has(t.id))walk(t.parent||null);const out={rows:result,numbers};cache.set(tasks,out);return out;}
 function matches(row,q){return fold(q).split(/\s+/).filter(Boolean).every(word=>row.search.includes(word));}
 function options(tasks,exclude,selected,q=''){const rows=catalog(tasks).rows.filter(t=>t.id!==exclude),number=fold(q),exact=rows.filter(t=>String(t.number)===number),found=exact.concat(rows.filter(t=>!exact.includes(t)&&matches(t,q))),chosen=rows.find(t=>t.id===selected);let html='';if(!exact.length&&chosen&&!found.some(t=>t.id===selected))html='<optgroup label="Текущая связь">'+item(chosen)+'</optgroup>';let section=null;for(const row of found){if(row.section!==section){if(section!==null)html+='</optgroup>';section=row.section;html+='<optgroup label="'+esc(section||'Работы')+'">';}html+=item(row);}if(section!==null)html+='</optgroup>';if(exact.length&&chosen&&!found.some(t=>t.id===selected))html+='<optgroup label="Текущая связь">'+item(chosen)+'</optgroup>';if(selected&&!chosen)html='<optgroup label="Текущая связь"><option value="'+esc(selected)+'" selected>Работа отсутствует в графике</option></optgroup>'+html;if(!selected)html=(number?'':'<option value="" selected disabled>Выберите предшественника</option>')+html+(number?'<option value="" selected disabled>Выберите предшественника</option>':'');if(!found.length)html+='<option disabled>Ничего не найдено</option>';return {html,count:found.length,first:found[0]?.id};function item(t){return '<option value="'+esc(t.id)+'" title="'+esc(t.label)+'" '+(t.id===selected?'selected':'')+'>'+esc(t.label)+'</option>';}}
-function bind(host,tasks,exclude,onChange){if(!host)return;for(const row of host.matches('[data-pred]')?[host]:host.querySelectorAll('[data-pred]')){const input=row.querySelector('.predSearch'),select=row.querySelector('.predId'),count=row.querySelector('.pred-search-count');if(!input||!select)continue;input.autocomplete='off';let first;input.oninput=()=>{const chosen=select.value,filtered=options(tasks,exclude,chosen,input.value);first=filtered.first;select.innerHTML=filtered.html;select.value=chosen;select.size=input.value.trim()?Math.min(7,Math.max(2,filtered.count+1)):1;select.scrollTop=0;count.textContent=input.value.trim()?'Найдено: '+filtered.count:'По порядку графика · номер, работа и раздел';};input.onkeydown=e=>{
-  if(e.key!=='Enter'||!input.value.trim())return;
-  if(!first)return;
-  e.preventDefault();
-  select.value=first;
-  select.onchange();
-  select.focus({preventScroll:true});
- };select.onchange=()=>onChange();}}
+function bind(host,tasks,exclude,onChange){
+ if(!host)return;
+ for(const row of host.matches('[data-pred]')?[host]:host.querySelectorAll('[data-pred]')){
+  const input=row.querySelector('.predSearch'),select=row.querySelector('.predId'),count=row.querySelector('.pred-search-count');
+  if(!input||!select)continue;
+  input.autocomplete='off';
+  let first;
+  function refreshOptions(){
+   const chosen=select.value,query=input.value.trim(),result=options(tasks,exclude,chosen,query);
+   first=result.first;
+   select.innerHTML=result.html;
+   select.value=chosen;
+   if(query)select.size=Math.min(7,Math.max(2,result.count+1));
+   else select.removeAttribute('size');
+   select.scrollTop=0;
+   count.textContent=query?'Найдено: '+result.count:'По порядку графика · номер, работа и раздел';
+  }
+  function choose(){
+   if(!select.value)return;
+   if(input.value){
+    input.value='';
+    refreshOptions();
+   }
+   select.focus({preventScroll:true});
+   onChange();
+  }
+  input.oninput=refreshOptions;
+  input.onkeydown=e=>{
+   if(!input.value.trim())return;
+   if(e.key==='Escape'){
+    e.preventDefault();
+    e.stopPropagation();
+    input.value='';
+    refreshOptions();
+   }
+   if(e.key!=='Enter')return;
+   e.preventDefault();
+   if(first){
+    select.value=first;
+    choose();
+   }
+  };
+  select.onchange=choose;
+  row.querySelectorAll('.predType,.pType').forEach(field=>{field.onchange=onChange;});
+  row.querySelectorAll('.predLag,.pLag').forEach(field=>{field.oninput=onChange;});
+ }
+}
 root.GPR_TASK_PICKER={catalog,matches,options,bind};if(typeof module!=='undefined')module.exports=root.GPR_TASK_PICKER;
 })(typeof window!=='undefined'?window:globalThis);
 

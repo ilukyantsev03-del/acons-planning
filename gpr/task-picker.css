@@ -7,3 +7,6 @@
 
 .inline-edit-error{display:block;color:var(--red,#a72020);font-size:11px;white-space:normal;line-height:1.15}
 input[aria-invalid=true]{outline:1px solid var(--red,#a72020)}
+
+#drawer .pred-dirty{min-height:1.35em;color:var(--orange);font-size:11px}
+#drawer .predrow{overflow-anchor:none}

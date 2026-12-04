@@ -486,10 +486,11 @@ function closeDrawer(){
 }
 function facadePickerRows(){const root={id:'picker-facade-root',name:settings.title||'График',summary:true,parent:null,order:0},groups=Object.values(stages).sort((a,b)=>(a.order||0)-(b.order||0)).map((g,i)=>({id:'picker-stage-'+g.id,name:g.short||g.name,summary:true,parent:root.id,order:i})),ordered=sortTasks(Object.values(tasks).slice());return [root,...groups,...ordered.map((t,i)=>({...t,parent:stages[t.stage]?'picker-stage-'+t.stage:root.id,order:i,context:[t.section,t.contractor].filter(Boolean).join(' · ')}))];}
 function taskOpts(exclude,selected){return window.GPR_TASK_PICKER.options(facadePickerRows(),exclude,selected).html;}
-function facadePredRow(t,p,i,ro){const dis=ro?' disabled':'';return `<div class="predrow" data-i="${i}" data-pred="${i}"><div class="pred-picker"><input class="predSearch" type="search" placeholder="Номер, название или раздел" aria-label="Поиск предшественника"${dis}><select class="pId predId" aria-label="Предшественник"${dis}>${taskOpts(t.id,p.id)}</select><small class="pred-search-count">По порядку графика · номер, работа и раздел</small></div><select class="pType"${dis}>${['ОН','НН','ОО','НО'].map(x=>`<option${x===p.type?' selected':''}>${x}</option>`).join('')}</select><input class="pLag" type="number" value="${p.lag||0}"${dis}>${ro?'':'<button type="button" class="btn pred-remove pDel">Удалить связь</button>'}</div>`;}
+function facadePredRow(t,p,i,ro){const dis=ro?' disabled':'';return `<div class="predrow" data-i="${i}" data-pred="${i}"><div class="pred-picker"><input class="predSearch" type="search" placeholder="Номер, название или раздел" aria-label="Поиск предшественника"${dis}><select class="pId predId" aria-label="Предшественник"${dis}>${taskOpts(t.id,p.id)}</select><small class="pred-search-count">По порядку графика · номер, работа и раздел</small></div><select class="pType" aria-label="Тип связи"${dis}>${['ОН','НН','ОО','НО'].map(x=>`<option${x===p.type?' selected':''}>${x}</option>`).join('')}</select><input class="pLag" type="number" aria-label="Лаг, дней" value="${p.lag||0}"${dis}>${ro?'':'<button type="button" class="btn pred-remove pDel">Удалить связь</button>'}</div>`;}
 function renderDrawer(){
   const t=draft, ro=!canWrite, dis=ro?' disabled':'',drawer=$('drawer');
   const sameTask=drawer.dataset.task===t.id,scroll=sameTask?drawer.querySelector('.db')?.scrollTop:0;
+  const predStatus=dirty&&sameTask&&$('dPredDirty')?.textContent?'Есть несохранённые изменения':'';
   drawer.dataset.task=t.id;
   const st=Object.values(stages).sort((a,b)=>a.order-b.order);
   const types=[...new Set(Object.values(tasks).map(x=>x.type).filter(Boolean))].sort();
@@ -546,6 +547,7 @@ function renderDrawer(){
     <label class="chk"><input type="checkbox" id="dStretch"${t.stretch?' checked':''}${dis}><span>Растягивать по связям: начало задают связи ОН/НН, окончание — связи ОО/НО</span></label>
     <label class="chk"><input type="checkbox" id="dMs"${t.ms?' checked':''}${dis}><span>Веха (контрольное событие, ромб на графике)</span></label>
     <div class="f"><label>Предшественники. ОН — начать после окончания; НН — начать от начала; ОО — закончить от окончания; НО — закончить от начала. Лаг в днях, может быть отрицательным.</label></div>
+    <div class="pred-dirty" id="dPredDirty" role="status">${predStatus}</div>
     <div id="dPreds">${(t.preds||[]).map((p,i)=>facadePredRow(t,p,i,ro)).join('')||'<div class="note-ro">Связей нет — работа начинается с даты «Начало не ранее» или с начала графика.</div>'}</div>
     ${ro?'':'<button class="btn" id="dAddPred">+ Связь</button>'}
     ${succ.length?`<div class="f" style="margin-top:10px"><label>От этой работы зависят</label><div class="succ">${succ.map(s=>`<a data-id="${s.id}">#${s.num} ${esc(s.name)} (${esc(stageOf(s)?.short||'')})</a>`).join('')}</div></div>`:''}
@@ -612,8 +614,12 @@ function bindDrawer(){
   $('dClose').onclick=closeDrawer;
   document.querySelectorAll('.succ a').forEach(a=>a.onclick=()=>{if(dirty&&!confirm('Изменения не сохранены. Перейти без сохранения?'))return;dirty=false;openDrawer(a.dataset.id)});
   if(!canWrite) return;
-  $('drawer').querySelectorAll('.db input,.db select,.db textarea').forEach(el=>{if(el.id==='fDate'||el.id==='fVal'||el.classList.contains('predSearch'))return;el.addEventListener('input',markDirty);el.addEventListener('change',markDirty)});
-  window.GPR_TASK_PICKER.bind($('dPreds'),facadePickerRows(),draft.id,markDirty);
+  $('drawer').querySelectorAll('.db input,.db select,.db textarea').forEach(el=>{if(el.id==='fDate'||el.id==='fVal'||el.closest('[data-pred]'))return;el.addEventListener('input',markDirty);el.addEventListener('change',markDirty)});
+  const markPredDirty=()=>{
+   $('dPredDirty').textContent='Есть несохранённые изменения';
+   markDirty();
+  };
+  window.GPR_TASK_PICKER.bind($('dPreds'),facadePickerRows(),draft.id,markPredDirty);
   $('dStage').addEventListener('change',()=>{readDraft();draft.order=Entry.position(Object.values(tasks),draft,'','stage');dirty=true;renderDrawer();});
   if($('dPercent'))$('dPercent').addEventListener('input',()=>{$('dProgressByFacts').checked=false;markDirty();});
   if($('dRateBasis')) $('dRateBasis').addEventListener('change',()=>{readDraft();draft.rateExp=null;dirty=true;renderDrawer();});
@@ -630,10 +636,9 @@ function bindDrawer(){
    host.querySelector('.note-ro')?.remove();
    host.insertAdjacentHTML('beforeend',facadePredRow(draft,{id:'',type:'ОН',lag:0},host.children.length,false));
    const row=host.lastElementChild;
-   picker.bind(row,rows,draft.id,markDirty);
-   for(const input of row.querySelectorAll('.pType,.pLag'))input.onchange=markDirty;
+   picker.bind(row,rows,draft.id,markPredDirty);
    document.querySelector('[for="dCons"]').textContent='Начало не ранее';
-   markDirty();
+   markPredDirty();
    row.querySelector('.predSearch').focus({preventScroll:true});
   };
   $('dPreds').onclick=e=>{
@@ -642,7 +647,7 @@ function bindDrawer(){
    const row=button.closest('.predrow');
    row.remove();
    if(!$('dPreds').querySelector('.predrow'))document.querySelector('[for="dCons"]').textContent='Начало вручную';
-   markDirty();
+   markPredDirty();
    $('dAddPred').focus({preventScroll:true});
  };
   $('fAdd').onclick=()=>{
