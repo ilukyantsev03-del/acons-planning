@@ -30,8 +30,8 @@ function dailyHeading(group,days=group.days,print=false){
  return '<h2 class="pa-kind-heading">'+esc(group.label)+' <small>'+(print?'':esc(group.unit)+' · ')+fmt(days[0])+' — '+fmt(days.at(-1))+'</small></h2>';
 }
 function dailyData(tasks,ctx){const o={...state,asOf:ctx.asOf,progress:ctx.progress},kinds=new Set(selectedKinds()),entries=tasks.map(t=>allocation(t,o)).filter(e=>e&&kinds.has(e.kind)),start=state.day||ctx.asOf,days=Array.from({length:state.span},(_,i)=>stamp(time(start)+i*DAY)),end=days.at(-1),visible=entries.filter(e=>String(e.t.start||'').slice(0,10)<=end&&String(e.t.finish||'').slice(0,10)>=start||state.remaining&&e.known&&e.amount>0&&String(e.t.finish||'').slice(0,10)<start);return {entries:visible,days,start,end};}
-const quantityColumns={total:'Всего',completed:'Выполнено',readiness:'Готовность, %',plan:'План к дате / остаток',difference:'Отклонение от плана (факт − план)'};
-const defaultQuantityColumns={total:true,completed:true,readiness:false,plan:true,difference:false};
+const quantityColumns={total:'Всего',completed:'Выполнено',readiness:'Готовность, %',plan:'План к дате / остаток',difference:'Отклонение от плана (факт − план)',comment:'Комментарий'};
+const defaultQuantityColumns={total:true,completed:true,readiness:false,plan:true,difference:false,comment:false};
 const monthFormat=new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'});
 function monthHeadings(days){
  const months=new Map();
@@ -45,10 +45,10 @@ function monthHeadings(days){
  }).join('');
 }
 function printWidths(columns,days,single){
- const widths=single?{total:5,completed:5,readiness:5,plan:5,difference:6}:{total:6,completed:7,readiness:7,plan:7,difference:8};
+ const widths=single?{total:5,completed:5,readiness:5,plan:5,difference:6,comment:10}:{total:6,completed:7,readiness:7,plan:7,difference:8,comment:13};
  const fixed=[...(single?[16,6,6]:[23,8,8]),...columns.map(key=>widths[key]),single?7:10];
- const calendarWidth=(100-sum(fixed))/days;
- return `<colgroup>${[...fixed,...Array(days).fill(calendarWidth)].map(width=>`<col style="width:${width}%">`).join('')}</colgroup>`;
+ const used=sum(fixed),scale=columns.includes('comment')?Math.min(1,75/used):1,calendarWidth=(100-used*scale)/days;
+ return `<colgroup>${[...fixed.map(width=>width*scale),...Array(days).fill(calendarWidth)].map(width=>`<col style="width:${width}%">`).join('')}</colgroup>`;
 }
 function monthStart(days,index){return index>0&&days[index].slice(0,7)!==days[index-1].slice(0,7)?' pa-month-start':'';}
 function printedQuantity(value,unit){
@@ -82,6 +82,7 @@ function dailyHtml(data,ctx,printColumns=null){
   const dateCells=print?datesText.map(date=>`<td class="pa-print-date">${date}</td>`).join(''):'';
   const recorded=print&&(columns.includes('completed')||columns.includes('difference'))?recordedQuantity(task,ctx.asOf):null;
   const values=columns.map(key=>{
+   if(key==='comment')return `<td class="pa-print-comment">${esc(task.note??task.comment??'')}</td>`;
    if(key==='total'){
     const total=e.known?(print?printedQuantity(e.volume,e.unit):nf(e.volume)+'<small>'+e.unit+'</small>'):'Нет объёма';
     return `<td class="pa-print-total">${total}</td>`;
@@ -263,6 +264,7 @@ function print(ctx,settings=dailyPrintSettings,titleDraft={}){
  rootEl.innerHTML=`<div class="report-actions"><b>Паркинг · ${title} · ${layout.paper} · ${orientationLabel} · Листов: ${chunks.length}</b>
   ${summary?'':`<label class="report-width-control">Масштаб <input id="paPreviewScale" type="range" min="40" max="150" step="5" value="${sheetScale(settings.scale)}"><output id="paPreviewScaleValue"></output></label>
    <label class="report-width-control">Шрифт дат календаря <input id="paPreviewDateFont" type="range" min="5" max="9" step="0.5" value="${Math.max(5,Math.min(9,Number(settings.dateFont)||7))}"><output id="paPreviewDateFontValue"></output></label>
+   <label class="report-width-control"><input type="checkbox" id="paPreviewComment" ${settings.columns?.comment?'checked':''}> Комментарий</label>
    <button type="button" class="btn" id="paSheetSettings">Параметры листа</button>`}
   <button type="button" class="btn dark" id="paPrintNow">Печать / Сохранить PDF</button>
   <button type="button" class="btn" id="paPrintClose">Закрыть</button></div>`+chunks.map((body,i)=>`<section class="report-page parking-report${single?' pa-single-sheet':''}${summary?'':' pa-daily-sheet'}"
@@ -298,6 +300,14 @@ function print(ctx,settings=dailyPrintSettings,titleDraft={}){
   };
   dateFont.oninput();
   fitTitle=applyScale;
+  const comment=doc.getElementById('paPreviewComment');
+  comment.onchange=()=>{
+   const scroll=rootEl.scrollTop;
+   dailyPrintSettings.columns={...dailyPrintSettings.columns,comment:comment.checked};
+   print(ctx,{...settings,scale:Number(slider.value),dateFont:Number(dateFont.value),columns:{...settings.columns,comment:comment.checked}},titleDraft);
+   rootEl.scrollTop=scroll;
+   doc.getElementById('paPreviewComment').focus({preventScroll:true});
+  };
   doc.getElementById('paSheetSettings').onclick=()=>openPrint(ctx,titleDraft);
  }
  root.GPR_PRINT_TITLE?.mount(rootEl.querySelector('.report-actions'),{

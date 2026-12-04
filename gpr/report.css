@@ -365,3 +365,9 @@
 .report-page .report-arrows-labelled>svg>path{stroke:#657d93;stroke-width:.7}
 .report-page .report-arrows-labelled .arrow-fill{fill:#657d93}
 .report-page .report-table .report-grid:has(.report-bar-labelled) .report-base{top:calc(50% + var(--resource-height)/2 + .2mm)}
+
+.report-table td.report-comment,.cut-dynamics td[data-cut-column="comment"],.pa-daily td.pa-print-comment{
+ white-space:pre-wrap;
+ overflow-wrap:anywhere;
+ text-align:left;
+}

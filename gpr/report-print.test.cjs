@@ -147,3 +147,18 @@ test('Custom print titles survive layout rendering and are treated as plain text
   assert.equal(heading.children.length,0);
  }
 });
+
+test('Comments print on demand in Gantt, facts and baseline cuts with aligned columns',()=>{
+ const {parseHTML}=require('linkedom'),note='Проверить <схему>\nПосле монтажа';
+ const rows=[{...full[1],comment:note}];
+ for(const o of [
+  {...options,mode:'gantt'},{...options,mode:'gantt',compactWorkNames:false},
+  {...options,mode:'facts'},{...options,mode:'cut'}
+ ])for(const showComment of [false,true]){
+  const {document}=parseHTML(R.html(pages(rows),{...o,showComment}));
+  const table=document.querySelector('table');
+  assert.equal(table.querySelectorAll('thead th').length,table.querySelectorAll('tbody td').length);
+  assert.equal([...table.querySelectorAll('thead th')].some(th=>th.textContent==='Комментарий'),showComment);
+  assert.equal(table.querySelector('.report-comment')?.textContent,showComment?note:undefined);
+ }
+});
