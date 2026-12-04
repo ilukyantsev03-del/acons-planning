@@ -98,3 +98,41 @@ test('Gantt prints each resource field independently in all schedule profiles',(
   assert.doesNotMatch(R.html([page],o),/class="report-resource-label"/);
  }
 });
+
+test('Print settings cancel closes the dialog without submitting a form',()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),{parseHTML}=require('linkedom');
+ const workspace=fs.readFileSync(__dirname+'/workspace-tools.js','utf8');
+ for(const page of ['mockup','index']){
+  const {document,window}=parseHTML(fs.readFileSync(__dirname+'/'+page+'.html','utf8'));
+  vm.runInNewContext(workspace,{document,window});
+  window.GPR_WORKSPACE.printControls();
+  const dialog=document.getElementById('printDialog'),cancel=document.getElementById('cancelPrint');
+  let result;
+  dialog.close=value=>{result=value;};
+  assert.equal(cancel.getAttribute('type'),'button');
+  assert.equal(cancel.closest('form'),null);
+  cancel.onclick();
+  assert.equal(result,'cancel');
+ }
+});
+
+test('Returning from print realigns the schedule selector with the open graph',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const mockup=fs.readFileSync(__dirname+'/mockup.js','utf8');
+ const selector={value:'mockup-block2',options:[{value:'mockup-block2'},{value:'parking-main'}]};
+ const handlers={};
+ let closed=0;
+ const document={},window={
+  addEventListener:(event,handler)=>{handlers[event]=handler;},
+  GPR_REPORT:{close:doc=>{assert.equal(doc,document);closed++;}}
+ };
+ const dialog={addEventListener:(event,handler)=>{handlers[event]=handler;}};
+ const context={window,document,sid:'parking-main',$:id=>id==='scheduleSelect'?selector:dialog,requestAnimationFrame:fn=>fn()};
+ vm.runInNewContext(mockup.slice(mockup.indexOf('function syncScheduleSelect('),mockup.indexOf("$('export').onclick")),context);
+ for(const event of ['close','afterprint','pageshow']){
+  selector.value='mockup-block2';
+  handlers[event]();
+  assert.equal(selector.value,'parking-main');
+ }
+ assert.equal(closed,1);
+});

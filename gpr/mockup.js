@@ -4,7 +4,8 @@ const E=window.GPR_TASK_ENTRY,W=window.GPR_WORKSPACE,Core=window.GPR_MOCKUP_CORE
 const fmt=s=>s?C.date(s).slice(8,10)+'.'+C.date(s).slice(5,7)+'.'+C.date(s).slice(2,4):'—',nf=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:1}),signed=(n,unit='')=>(n>0?'+':'')+nf(n)+unit;
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const client=window.supabase.createClient(window.GPR_CONFIG.url,window.GPR_CONFIG.publishableKey,{auth:{storageKey:'gpr-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
-let sid=new URL(location.href).searchParams.get('schedule')||'mockup-block2',live=null,shown=null,prior=null,base=null,baseVersion=null,versions=new Map,revision=0,owner=false,session=null,busy=false,historical=false,view='gantt',zoom='day',collapsed=new Set,draft=null,dirty=false,stateAt='',previousAt='';
+const sid=new URL(location.href).searchParams.get('schedule')||'mockup-block2';
+let live=null,shown=null,prior=null,base=null,baseVersion=null,versions=new Map,revision=0,owner=false,session=null,busy=false,historical=false,view='gantt',zoom='day',collapsed=new Set,draft=null,dirty=false,stateAt='',previousAt='';
 const privateTitles={'finishing-main':'Отделка и инженерка — ГК, РБЗ, ГЛ'},isPrivate=()=>!!privateTitles[sid];
 const isCombined=()=>live?.settings.flavor==='combined';
 const allowsUnscheduled=()=>isLifts()||!!live?.settings.allowUnscheduled;
@@ -284,9 +285,29 @@ for(const id of ['reportDate','compareDate','compare','baselineSelect']){const e
 
 $('print').onclick=async()=>{await inlineEdits.flush();if(isParking()&&view==='parkingVolumes'){window.GPR_PARKING_VOLUMES.openPrint({tasks:treeRows(true,false,true).map(r=>r.t),asOf:W.asOf(),progress:t=>C.progress(t)});return;}if(cuts.active){cuts.print();return;}if(!shown)return;W.configurePrint({mode:W.facts()?'facts':view==='compare'?'cut':'gantt',context:isFinishing()||isParking()||isCombined(),quantityAvailable:shown.tasks.some(t=>t.vol>0),sectionBreaks:!isFinishing()&&!isCombined(),finishing:isFinishing(),profile:sid});$('printStart').value=$('rangeStart').value;$('printEnd').value=$('rangeEnd').value;$('printRangeControls').hidden=view==='compare';$('printScaleLabel').hidden=view==='compare';estimatePrint();$('printDialog').showModal();};$('printDialog').addEventListener('change',estimatePrint);
 $('doPrint').onclick=async()=>{const button=$('doPrint');button.disabled=true;button.textContent='Подготовка…';try{await new Promise(resolve=>setTimeout(resolve,0));window.GPR_REPORT.preview(document,printRows(),printOptions());$('printDialog').close();}catch(e){error(e);}finally{button.disabled=false;button.textContent='Открыть печать';}};
-window.addEventListener('afterprint',()=>window.GPR_REPORT.close(document));
+function syncScheduleSelect(){
+ const select=$('scheduleSelect');
+ if(select.value!==sid&&Array.from(select.options).some(option=>option.value===sid))select.value=sid;
+}
+$('printDialog').addEventListener('close',syncScheduleSelect);
+window.addEventListener('afterprint',()=>{
+ window.GPR_REPORT.close(document);
+ syncScheduleSelect();
+});
+window.addEventListener('pageshow',()=>requestAnimationFrame(syncScheduleSelect));
 $('export').onclick=()=>{if(!shown)return;const b=baseBy(),rows=[['ID','Работа','Группа','Готовность, %','Начало','Окончание','Базовое начало','Базовое окончание','Предшественники','Комментарий'],...treeRows().map(({t})=>[t.num,t.name,shown.tasks.find(x=>x.id===t.parent)?.name,C.progress(t),C.date(t.start),C.date(t.finish),b[t.id]?C.date(b[t.id].start):'',b[t.id]?C.date(b[t.id].finish):'',(t.preds||[]).map(p=>p.id+' '+p.type+' '+p.lag).join('; '),t.note])];const quote=v=>{let s=String(v??'');if(/^[=+@-]/.test(s)&&typeof v!=='number')s="'"+s;return'"'+s.replace(/"/g,'""')+'"';};const url=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(quote).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=(isLifts()?'Лифты_':isFinishing()?'Отделка_инженерка_':isCombined()?'Кровля_Кладка_Инжздания_':'Мокап_')+$('reportDate').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-$('scheduleSelect').onchange=async e=>{await inlineEdits.flush();if(dirty&&!confirm('Переключить график без сохранения карточки?')){e.target.value=sid;return;}if(busy){e.target.value=sid;return;}try{location.href=await window.GPR_CUTS.scheduleUrl(client,e.target.value);}catch(e){error(e);}};
+$('scheduleSelect').onchange=async e=>{
+ const select=e.currentTarget,requested=select.value;
+ syncScheduleSelect();
+ if(!requested||requested===sid)return;
+ select.disabled=true;
+ try{
+  await inlineEdits.flush();
+  if(busy||dirty&&!confirm('Переключить график без сохранения карточки?'))return;
+  location.href=await window.GPR_CUTS.scheduleUrl(client,requested);
+ }catch(e){error(e);}
+ finally{select.disabled=false;}
+};
 $('refresh').onclick=()=>inlineEdits.flush().then(()=>load()).catch(error);$('baselineSelect').onchange=()=>selectBase().then(render).catch(error);$('compare').onclick=()=>selectStates().catch(error);for(const id of ['reportDate','compareDate'])$(id).onchange=()=>{if(dirty&&!confirm('Закрыть несохранённые изменения?'))return;closeEditor(true);selectStates().catch(error);};
 let calendarPeriodTimer;
 function applyCalendarPeriod(){
