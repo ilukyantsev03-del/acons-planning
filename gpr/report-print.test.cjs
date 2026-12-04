@@ -83,3 +83,18 @@ test('Finishing block print groups numerically and keeps floors visible with opt
  assert.deepEqual(result.filter(t=>!t.summary).map(t=>t.id),['basement','early','late','f10','b10']);
  assert.match(R.html(R.plan(result,'2026-12-01','2026-12-31'),o),/report-zone">Подвал/);
 });
+
+test('Gantt prints each resource field independently in all schedule profiles',()=>{
+ const task={id:'resource',name:'Работа',start:'2026-12-01',finish:'2026-12-11',resourceName:'Бригада <1>',people:6};
+ const page={start:Date.parse('2026-12-01'),end:Date.parse('2026-12-31'),rows:[task,
+  {...task,id:'rig',resourceName:'Буровая 1',people:null},{...task,id:'summary',summary:true},{...task,id:'milestone',milestone:true}]};
+ for(const profile of ['finishing-main','mockup-block2','facade','parking-main','lifts-main','combined-main']){
+  const o={mode:'gantt',profile,showTaskNumbers:false};
+  const both=R.html([page],{...o,showResourceName:true,showPeople:true});
+  assert.equal((both.match(/class="report-resource-label"/g)||[]).length,2);
+  assert.match(both,/>Бригада &lt;1&gt; · 6 чел\.<\/span>/);
+  assert.match(both,/>Буровая 1<\/span>/);
+  assert.match(R.html([page],{...o,showPeople:true}),/>6 чел\.<\/span>/);
+  assert.doesNotMatch(R.html([page],o),/class="report-resource-label"/);
+ }
+});

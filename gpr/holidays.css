@@ -1,0 +1,17 @@
+.holiday-reference{position:relative;display:inline-block;font-size:13px;font-weight:400;line-height:1.35}
+.holiday-reference summary{list-style:none;display:inline-flex;align-items:center;gap:7px;cursor:pointer;padding:6px 9px;border:1px solid #aebed0;border-radius:6px;color:#213b55;background:#f7fbff;white-space:nowrap}
+.holiday-reference summary::-webkit-details-marker{display:none}
+.holiday-reference summary::after{content:'▾';font-size:.85em}
+.holiday-reference[open] summary{background:#e5effb;border-color:#4278aa}
+.holiday-reference[open] summary::after{content:'▴'}
+.holiday-panel{position:absolute;z-index:90;top:calc(100% + 6px);left:var(--holiday-offset,0);box-sizing:border-box;width:min(410px,calc(100vw - 20px));padding:12px 14px;background:#fff;color:#213b55;border:1px solid #bacbdc;border-radius:8px;box-shadow:0 6px 20px #1c385438}
+.holiday-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.holiday-heading button{border:0;background:transparent;color:inherit;font-size:20px;line-height:1;cursor:pointer}
+.holiday-panel p{margin:5px 0;font-size:12px;color:#53677c}
+.holiday-dates{max-height:min(270px,40vh);overflow:auto;margin:8px 0}
+.holiday-dates dl{display:grid;grid-template-columns:auto 1fr;gap:5px 11px;margin:0}
+.holiday-dates dt{font-weight:600;white-space:nowrap}
+.holiday-dates dd{margin:0}
+.holiday-sources{display:flex;gap:12px;font-size:12px}
+.holiday-sources:empty{display:none}
+@media print{.holiday-reference{display:none!important}}

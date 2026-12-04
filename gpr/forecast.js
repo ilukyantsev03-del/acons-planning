@@ -95,7 +95,7 @@
   for(const name of $('matrix').querySelectorAll('[data-name]'))sizeName(name);
  }
  function sizeName(el){el.style.height='auto';el.style.height=el.scrollHeight+'px';}
- form.oninput=render;form.onsubmit=e=>e.preventDefault();
+ form.oninput=()=>{render();holidays.update();};form.onsubmit=e=>e.preventDefault();
  $('scale').onchange=()=>current&&renderGantt(read());
  $('job').onchange=e=>{selected=+e.target.value;renderMatrix();};
  $('gantt').onclick=e=>{if(e.target.dataset.job){selected=+e.target.dataset.job;$('job').value=selected;renderMatrix();$('detail').scrollIntoView();}};
@@ -154,7 +154,7 @@
   const scenario=Object.hasOwn(saved,$('saved').value)?saved[$('saved').value]:null;
   if(!scenario)return;
   for(const [k,v] of Object.entries(scenario.input))if(form.elements[k])form.elements[k].value=v;
-  steps=JSON.parse(JSON.stringify(scenario.steps||[]));selected=1;comparison=null;render();
+  steps=JSON.parse(JSON.stringify(scenario.steps||[]));selected=1;comparison=null;render();holidays.update();
  };
  $('compare').onclick=()=>{
   const name=$('saved').value;
@@ -288,5 +288,10 @@
   window.print();
  };
  $('previewClose').onclick=()=>preview.close();
+ const holidays=window.GPR_HOLIDAYS.mount(form.elements.start.closest('label'),()=>{
+  if(!current)return null;
+  const start=form.elements.start.value;
+  return [start,window.GPR_FORECAST.format(dateAt(start,current.finish))];
+ });
  scenarios();render();
 })();

@@ -356,3 +356,12 @@
 .report-finishing.report-mockup .report-day small{
  font-size:max(5pt,calc(var(--finishing-calendar-font) * .68));
 }
+
+.report-grid:has(.report-resource-label)::after{content:'';display:block;min-height:calc(7mm * var(--report-fit,1))}
+.report-page .report-table .report-grid .report-bar-labelled{top:50%;height:var(--resource-height);transform:translateY(-50%)}
+.report-resource-label{position:absolute;top:0;left:2px;z-index:5;display:block;width:max-content;max-width:calc(100% - 4px);overflow:hidden;text-overflow:ellipsis;visibility:hidden;white-space:nowrap;font:650 calc(7pt * var(--report-fit,1))/1.15 Arial,sans-serif;color:#142d44;pointer-events:none}
+.report-resource-label.report-resource-inside,.report-resource-label.report-resource-above{visibility:visible}
+.report-resource-above{background:#fffe;padding:0 2px;border-radius:2px}
+.report-page .report-arrows-labelled>svg>path{stroke:#657d93;stroke-width:.7}
+.report-page .report-arrows-labelled .arrow-fill{fill:#657d93}
+.report-page .report-table .report-grid:has(.report-bar-labelled) .report-base{top:calc(50% + var(--resource-height)/2 + .2mm)}
