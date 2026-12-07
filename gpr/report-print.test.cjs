@@ -210,3 +210,15 @@ test('Automatic print spacing is capped on short sheets and tapers on dense shee
  assert.deepEqual(R.autoSpacing([8,8],4,215,220,1),{growth:0,gap:0});
  assert.deepEqual(R.autoSpacing([8,8],4,230,220,1),{growth:0,gap:0});
 });
+
+test('A Monday status line sits inside Monday, and Sunday only keeps its weekend highlight',()=>{
+ const {parseHTML}=require('linkedom'),start=Date.UTC(2026,11,6),end=Date.UTC(2026,11,7),today='2026-12-07';
+ const daily=R.calendarScale(start,end,{...options,calendarDetail:'day',today});
+ const {document}=parseHTML('<main>'+daily.days+'</main>');
+ assert.match(document.querySelector('.report-day-current').textContent,/^7пн$/);
+ assert.match(document.querySelector('.report-sunday-date').textContent,/^6вс$/);
+ assert.equal(document.querySelector('.report-today'),null);
+ const weekly=R.calendarScale(start,end,{...options,calendarDetail:'week',today});
+ assert.match(weekly.days,/left:75%.*07\.12\.2026/);
+ assert.match(R.calendarArtwork(start,end,{...options,today},'test').defs,/x1="750" x2="750"[^>]+stroke="#cf3030"/);
+});

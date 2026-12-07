@@ -273,3 +273,6 @@ svg.links .arrowhead{fill:context-stroke;stroke:none}
 .task-status-paused{color:#b0711a!important}.task-status-paused .statusin{border-color:#bc8b3b;background:var(--surface2)}.task-status-done{color:var(--green)}
 .chead .p{font-size:11px;text-align:center}.lab .p{flex-shrink:0}.lab .t,.chead .t{min-width:100px}.statusin:focus{outline:2px solid #7da8d3;outline-offset:1px}
 @media(max-width:760px){.lab .task-status,.chead .task-status{width:110px;flex-basis:110px}}
+
+.dcell.calendar-date-current{font-weight:700;color:var(--today);box-shadow:inset 0 -2px var(--today)}
+.dcell.calendar-date-current small{color:inherit}
