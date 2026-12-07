@@ -884,7 +884,27 @@ $('bBase').onclick=async()=>{
 function snapshot(){return {tasks:Object.values(tasks).map(clone),stages:Object.values(stages).map(clone),settings:clone(settings),baseline:clone(baseline)}}
 function downloadFile(name,text,type){const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 $('bDl').onclick=()=>downloadFile('LIV_фасады_'+isoOf(TODAY)+'.json',JSON.stringify({kind:'liv-facade-artifact-v1',reportDate:isoOf(TODAY),data:snapshot()},null,2),'application/json');
-$('bCsv').onclick=()=>{compute();const rows=[['ID','Этап','Работа','Статус','Ед. объёма','Объём','Выполнено','Объём / календарные дни','Расчётная выработка','Выработка фактическая','Ед. выработки','Количество ресурса','Начало','Окончание','Предшественники','Примечание'],...filtered(true).map(t=>[t.num,stageOf(t)?.short,t.name,facadeTaskStatus(t).label,t.unit,t.vol,t._m.done,rateCalc(t),t.rateExp,rateFact(t),rateUnit(t),t.rateResources,startOf(t,S[t.id])==null?'':isoOf(startOf(t,S[t.id])),finishOf(t,S[t.id])==null?'':isoOf(finishOf(t,S[t.id])),t.preds.map(p=>'#'+tasks[p.id]?.num+' '+p.type+(p.lag>=0?'+':'')+p.lag).join('; '),t.note])];const cell=v=>{let s=String(v??'');if(/^[=+@-]/.test(s)&&typeof v!=='number')s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};downloadFile('LIV_фасады.csv','\ufeff'+rows.map(r=>r.map(cell).join(';')).join('\r\n'),'text/csv;charset=utf-8')};
+function downloadDetailedSchedule(){compute();const rows=[['ID','Этап','Работа','Статус','Ед. объёма','Объём','Выполнено','Объём / календарные дни','Расчётная выработка','Выработка фактическая','Ед. выработки','Количество ресурса','Начало','Окончание','Предшественники','Примечание'],...filtered(true).map(t=>[t.num,stageOf(t)?.short,t.name,facadeTaskStatus(t).label,t.unit,t.vol,t._m.done,rateCalc(t),t.rateExp,rateFact(t),rateUnit(t),t.rateResources,startOf(t,S[t.id])==null?'':isoOf(startOf(t,S[t.id])),finishOf(t,S[t.id])==null?'':isoOf(finishOf(t,S[t.id])),t.preds.map(p=>'#'+tasks[p.id]?.num+' '+p.type+(p.lag>=0?'+':'')+p.lag).join('; '),t.note])];const cell=v=>{let s=String(v??'');if(/^[=+@-]/.test(s)&&typeof v!=='number')s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};downloadFile('LIV_фасады.csv','\ufeff'+rows.map(r=>r.map(cell).join(';')).join('\r\n'),'text/csv;charset=utf-8')};
+const ScheduleTools=window.GPR_SCHEDULE_TOOLS;
+$('bCsv').onclick=()=>{
+ compute();
+ const byStage=new Map();
+ for(const t of Object.values(tasks)){if(!byStage.has(t.stage))byStage.set(t.stage,[]);byStage.get(t.stage).push(t);}
+ const stageIds=[...byStage.keys()].sort((a,b)=>(stages[a]?.order??999)-(stages[b]?.order??999));
+ const rows=stageIds.flatMap(id=>{
+  const group=byStage.get(id).sort((a,b)=>a.order-b.order);
+  const items=group.map(t=>{
+   const range=S[t.id],start=startOf(t,range),finish=finishOf(t,range);
+   return {name:t.name,note:t.note??t.comment,percent:(t._m?.pct||0)*100,depth:1,
+    start:start==null?'':isoOf(start),finish:finish==null?'':isoOf(finish),days:range?(t.finishOnly?0:range.f-range.s+1):null};
+  });
+  const starts=items.map(t=>t.start).filter(Boolean).sort(),finishes=items.map(t=>t.finish).filter(Boolean).sort();
+  const start=starts[0]||'',finish=finishes.at(-1)||'';
+  return [{name:stages[id]?.name||'Без этапа',group:true,depth:0,start,finish,
+   percent:items.reduce((sum,t)=>sum+t.percent,0)/items.length,days:start&&finish?dn(finish)-dn(start)+1:null},...items];
+ });
+ ScheduleTools.openExport({title:settings.title,rows,detailed:downloadDetailedSchedule});
+};
 // ---------- init ----------
 function setEditUi(){['bAdd','bStages','bBase'].forEach(id=>$(id).hidden=!canWrite);$('deadline').disabled=!canWrite;$('bDl').hidden=false;}
 function banner(m,...btns){const b=$('banner');b.textContent=m;for(const [label,fn] of btns){const x=document.createElement('button');x.textContent=label;x.onclick=fn;b.appendChild(x)}b.style.display=m?'block':'none'}
@@ -964,6 +984,8 @@ async function loadSchedule(id){
 async function loadScheduleList(){
   scheduleList=await store.schedules();const select=$('scheduleSelect');select.replaceChildren();
   for(const s of scheduleList){const option=document.createElement('option');option.value=s.id;option.textContent=s.title;select.appendChild(option);}
+  ScheduleTools.addOption(select,!!session&&await ScheduleTools.canCreate(client));
+  if(store.scheduleId)select.value=store.scheduleId;
   if(!scheduleList.length)throw Error('Нет доступных графиков. Войдите, если график закрыт.');
   return scheduleList;
 }
@@ -973,7 +995,16 @@ async function refreshAuth(){
   catch(error){banner(error.message||'Не удалось подключиться к графику');$('saveStatus').textContent='Нет подключения';}
   finally{refreshingAuth=false;updateAccess();}
 }
-$('scheduleSelect').onchange=event=>loadSchedule(event.target.value).catch(e=>toast(e.message));
+$('scheduleSelect').onchange=async event=>{
+ const select=event.currentTarget,id=select.value;
+ if(id!==ScheduleTools.ADD){loadSchedule(id).catch(e=>toast(e.message));return;}
+ select.value=store.scheduleId;
+ try{
+  await inlineEdits.flush();
+  if(store.writing||dirty&&!confirm('Переключить график без сохранения карточки?'))return;
+  ScheduleTools.openCreate(client);
+ }catch(e){toast(e.message);}
+};
 $('reloadSchedule').onclick=()=>loadSchedule(store.scheduleId||$('scheduleSelect').value).catch(e=>toast(e.message));
 $('loginButton').onclick=()=>{$('loginError').textContent='';$('loginDialog').showModal();$('loginEmail').focus();};
 $('loginCancel').onclick=()=>{$('loginDialog').close();$('loginPassword').value='';};

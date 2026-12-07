@@ -1,11 +1,11 @@
 'use strict';
 (async function(){
-const E=window.GPR_TASK_ENTRY,W=window.GPR_WORKSPACE,Core=window.GPR_MOCKUP_CORE,C={...Core,progress:(t,day=W.asOf())=>Core.progress(t,day),rollup:(d,day=W.asOf())=>Core.rollup(d,day),progressStats:(ts,day=W.asOf())=>Core.progressStats(ts,day)},$=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ScheduleTools=window.GPR_SCHEDULE_TOOLS,E=window.GPR_TASK_ENTRY,W=window.GPR_WORKSPACE,Core=window.GPR_MOCKUP_CORE,C={...Core,progress:(t,day=W.asOf())=>Core.progress(t,day),rollup:(d,day=W.asOf())=>Core.rollup(d,day),progressStats:(ts,day=W.asOf())=>Core.progressStats(ts,day)},$=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=s=>s?C.date(s).slice(8,10)+'.'+C.date(s).slice(5,7)+'.'+C.date(s).slice(2,4):'—',nf=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:1}),signed=(n,unit='')=>(n>0?'+':'')+nf(n)+unit;
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const client=window.supabase.createClient(window.GPR_CONFIG.url,window.GPR_CONFIG.publishableKey,{auth:{storageKey:'gpr-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const sid=new URL(location.href).searchParams.get('schedule')||'mockup-block2';
-let live=null,shown=null,prior=null,base=null,baseVersion=null,loadedBaselineId='',versions=new Map,revision=0,owner=false,session=null,busy=false,historical=false,view='gantt',zoom='day',collapsed=new Set,draft=null,dirty=false,stateAt='',previousAt='';
+let canCreateSchedules=false,live=null,shown=null,prior=null,base=null,baseVersion=null,loadedBaselineId='',versions=new Map,revision=0,owner=false,session=null,busy=false,historical=false,view='gantt',zoom='day',collapsed=new Set,draft=null,dirty=false,stateAt='',previousAt='';
 const privateTitles={'finishing-main':'Отделка и инженерка — ГК, РБЗ, ГЛ'},isPrivate=()=>!!privateTitles[sid];
 const isCombined=()=>live?.settings.flavor==='combined';
 const allowsUnscheduled=()=>isLifts()||!!live?.settings.allowUnscheduled;
@@ -18,14 +18,22 @@ const error=e=>{$('message').textContent=e.message||String(e);$('message').hidde
 const response=async q=>{const r=await q;if(r.error)throw r.error;return r.data;};
 async function paginate(make){const rows=[];for(let off=0;;off+=500){const r=await response(make().range(off,off+499));rows.push(...r);if(r.length<500)return rows;}}
 function setAccess(){const edit=owner&&!historical&&!busy;$('accessStatus').textContent=owner?(historical?'Владелец · исторический просмотр':'Владелец · редактирование'):'Только просмотр · вход не требуется';$('addTask').hidden=$('addBaseline').hidden=!edit;$('login').hidden=!!session;$('logout').hidden=!session;$('saveStatus').textContent=busy?'Сохранение…':'Данные загружены';}
-async function listSchedules(){const list=await response(client.from('gpr_schedules').select('id,title').eq('archived',false).order('sort_order').order('id'));$('scheduleSelect').innerHTML=(isPrivate()&&!list.some(s=>s.id===sid)?`<option value="${esc(sid)}" selected>${esc(privateTitles[sid])} · вход владельца</option>`:'')+list.map(s=>`<option value="${esc(s.id)}" ${s.id===sid?'selected':''}>${esc(s.title)}</option>`).join('');}
+async function listSchedules(){const list=await response(client.from('gpr_schedules').select('id,title').eq('archived',false).order('sort_order').order('id'));$('scheduleSelect').innerHTML=(isPrivate()&&!list.some(s=>s.id===sid)?`<option value="${esc(sid)}" selected>${esc(privateTitles[sid])} · вход владельца</option>`:'')+list.map(s=>`<option value="${esc(s.id)}" ${s.id===sid?'selected':''}>${esc(s.title)}</option>`).join('');ScheduleTools.addOption($('scheduleSelect'),canCreateSchedules);}
 function lockPrivate(){
  owner=false;live=shown=prior=base=null;loadedBaselineId='';baseVersion=null;refreshWorkOptions();versions.clear();revision=0;dirty=false;closeEditor(true);document.body.classList.add('private-locked');$('metrics').innerHTML='';window.GPR_REPORT.close(document);if($('printDialog').open)$('printDialog').close();$('baselineSelect').replaceChildren();$('finishingFilters')?.remove();$('workspace').innerHTML='<div class="m-empty">График доступен владельцу после входа. Используйте кнопку «Войти для редактирования».</div>';setAccess();$('accessStatus').textContent='Закрытый график · требуется вход';
 }
-async function load(){if(busy)return;if(dirty&&!confirm('Закрыть несохранённые изменения карточки?'))return;clearError();closeEditor(true);const firstAuth=await client.auth.getSession();if(firstAuth.error)throw firstAuth.error;session=firstAuth.data.session;await listSchedules();const rows=await paginate(()=>client.from('gpr_items').select('kind,id,data,version').eq('schedule_id',sid).or('kind.neq.meta,id.in.(settings,revision)').order('kind').order('id'));
+async function load(){if(busy)return;if(dirty&&!confirm('Закрыть несохранённые изменения карточки?'))return;clearError();closeEditor(true);const firstAuth=await client.auth.getSession();if(firstAuth.error)throw firstAuth.error;session=firstAuth.data.session;canCreateSchedules=!!session&&await ScheduleTools.canCreate(client);await listSchedules();const rows=await paginate(()=>client.from('gpr_items').select('kind,id,data,version').eq('schedule_id',sid).or('kind.neq.meta,id.in.(settings,revision)').order('kind').order('id'));
  const data={tasks:[],stages:[],settings:{}};versions=new Map;for(const r of rows){versions.set(r.kind+'/'+r.id,r.version);if(r.kind==='task')data.tasks.push(r.data);if(r.kind==='stage')data.stages.push(r.data);if(r.id==='settings'&&r.kind==='meta')data.settings=r.data;if(r.id==='revision'&&r.kind==='meta')revision=r.version;}
- if(!rows.length&&isPrivate()){lockPrivate();throw Error('Войдите под аккаунтом владельца: график закрыт на время интеграции и тестирования.');}
- if(data.settings.profile!=='mockup')throw Error('Этот график открывается в основном интерфейсе.');C.validate(data);live=data;const auth=await client.auth.getSession();if(auth.error)throw auth.error;session=auth.data.session;owner=(await response(client.rpc('gpr_role',{p_schedule:sid})))==='owner';
+ if(!rows.length&&(isPrivate()||sid.startsWith('gpr-'))){lockPrivate();throw Error('Войдите под аккаунтом владельца: график закрыт на время интеграции и тестирования.');}
+ if(data.settings.profile!=='mockup')throw Error('Этот график открывается в основном интерфейсе.');C.validate(data);live=data;
+ if(!shown&&data.settings.flavor==='custom'){
+  const dates=data.tasks.flatMap(t=>[t.start,t.finish]).filter(Boolean).map(C.date).sort();
+  if(dates.length){
+   const from=C.time(dates[0]),to=Math.min(C.time(dates.at(-1)),from+729*C.DAY);
+   $('rangeStart').value=C.date(from);$('rangeEnd').value=C.date(to);
+  }
+ }
+ const auth=await client.auth.getSession();if(auth.error)throw auth.error;session=auth.data.session;owner=(await response(client.rpc('gpr_role',{p_schedule:sid})))==='owner';
  await Promise.all([listSchedules(),loadBaselines()]);$('title').textContent=data.settings.title;
  document.title=data.settings.title+' · ГПР';document.body.classList.toggle('mockup-profile',sid==='mockup-block2');document.body.classList.toggle('parking-profile',isParking());document.body.classList.toggle('lifts-profile',isLifts());document.body.classList.remove('private-locked');setupFlavor();$('views').querySelector('[data-view="compare"]').textContent='Срез / динамика';await selectStates();cuts.invalidate();setAccess();}
 let finishingSetup=false;
@@ -358,7 +366,17 @@ window.addEventListener('afterprint',()=>{
  syncScheduleSelect();
 });
 window.addEventListener('pageshow',()=>requestAnimationFrame(syncScheduleSelect));
-$('export').onclick=()=>{if(!shown)return;const b=baseBy(),rows=[['ID','Работа','Группа','Готовность, %','Начало','Окончание','Базовое начало','Базовое окончание','Предшественники','Комментарий'],...treeRows().map(({t})=>[t.num,t.name,shown.tasks.find(x=>x.id===t.parent)?.name,C.progress(t),C.date(t.start),C.date(t.finish),b[t.id]?C.date(b[t.id].start):'',b[t.id]?C.date(b[t.id].finish):'',(t.preds||[]).map(p=>p.id+' '+p.type+' '+p.lag).join('; '),t.note])];const quote=v=>{let s=String(v??'');if(/^[=+@-]/.test(s)&&typeof v!=='number')s="'"+s;return'"'+s.replace(/"/g,'""')+'"';};const url=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(quote).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=(isLifts()?'Лифты_':isFinishing()?'Отделка_инженерка_':isCombined()?'Кровля_Кладка_Инжздания_':'Мокап_')+$('reportDate').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+function downloadDetailedSchedule(){if(!shown)return;const b=baseBy(),rows=[['ID','Работа','Группа','Готовность, %','Начало','Окончание','Базовое начало','Базовое окончание','Предшественники','Комментарий'],...treeRows().map(({t})=>[t.num,t.name,shown.tasks.find(x=>x.id===t.parent)?.name,C.progress(t),C.date(t.start),C.date(t.finish),b[t.id]?C.date(b[t.id].start):'',b[t.id]?C.date(b[t.id].finish):'',(t.preds||[]).map(p=>p.id+' '+p.type+' '+p.lag).join('; '),t.note])];const quote=v=>{let s=String(v??'');if(/^[=+@-]/.test(s)&&typeof v!=='number')s="'"+s;return'"'+s.replace(/"/g,'""')+'"';};const url=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(quote).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=(isLifts()?'Лифты_':isFinishing()?'Отделка_инженерка_':isCombined()?'Кровля_Кладка_Инжздания_':'Мокап_')+$('reportDate').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+$('export').onclick=()=>{
+ if(!live)return;
+ const data=C.copy(live),settings=data.settings;
+ C.rollup(data,today);
+ const rows=ScheduleTools.treeExport(data.tasks,t=>({
+  name:t.name,note:t.note,percent:C.progress(t,today),start:C.date(t.start),finish:C.date(t.finish),
+  days:t.summary&&t.start&&t.finish?Math.ceil(C.workBetween(t.start,t.finish,settings.calendars[t.calendar||settings.defaultCalendar])/settings.minutesPerDay+(settings.inclusiveDuration?1:0)):t.dur==null?null:Math.ceil(t.dur)
+ }));
+ ScheduleTools.openExport({title:settings.title,rows,detailed:downloadDetailedSchedule});
+};
 $('scheduleSelect').onchange=async e=>{
  const select=e.currentTarget,requested=select.value;
  syncScheduleSelect();
@@ -367,6 +385,7 @@ $('scheduleSelect').onchange=async e=>{
  try{
   await inlineEdits.flush();
   if(busy||dirty&&!confirm('Переключить график без сохранения карточки?'))return;
+  if(requested===ScheduleTools.ADD){ScheduleTools.openCreate(client);return;}
   location.href=await window.GPR_CUTS.scheduleUrl(client,requested);
  }catch(e){error(e);}
  finally{select.disabled=false;}
@@ -396,7 +415,7 @@ $('reportDate').value=today;$('compareDate').value=C.date(C.time(today)-7*C.DAY)
 // DOM-backed diagnostic hooks for local integration tests, never used for production data loading.
 window.GPR_MOCKUP={load,printTable,getData:()=>C.copy(live),getShown:()=>shown&&C.copy(shown),getPrior:()=>prior&&C.copy(prior),openEditor,render};
 if(isPrivate()){document.body.classList.add('private-locked');$('authForm').querySelector('p').textContent='График закрыт на время интеграции и тестирования. Вход доступен владельцу.';$('title').textContent=privateTitles[sid];document.title=privateTitles[sid]+' · ГПР';}
-try{await load();}catch(e){error(e);$('accessStatus').textContent=isPrivate()?'Закрытый график · требуется вход':'Не удалось подключиться';if(isPrivate())$('workspace').innerHTML='<div class="m-empty">График доступен владельцу после входа. Используйте кнопку «Войти для редактирования».</div>';}
+try{await load();}catch(e){error(e);$('accessStatus').textContent=isPrivate()||sid.startsWith('gpr-')&&!session?'Закрытый график · требуется вход':'Не удалось подключиться';if(isPrivate())$('workspace').innerHTML='<div class="m-empty">График доступен владельцу после входа. Используйте кнопку «Войти для редактирования».</div>';}
 })();
 
 

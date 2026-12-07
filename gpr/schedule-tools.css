@@ -1,0 +1,33 @@
+.schedule-dialog {
+  box-sizing: border-box;
+  width: min(660px, calc(100vw - 32px));
+  max-height: 90vh;
+  overflow: auto;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.schedule-dialog::backdrop { background: #18233280; }
+.schedule-dialog h2 { margin: 0 0 15px; font-size: 19px; }
+.schedule-dialog p { margin: 9px 0; color: var(--muted); }
+.schedule-dialog label { display: grid; gap: 5px; margin: 10px 0; }
+.schedule-dialog [hidden] { display: none; }
+.schedule-dialog .schedule-check { display: flex; align-items: center; }
+.schedule-dialog :is(input:not([type=checkbox]), select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.schedule-dialog [data-result] { max-height: 42vh; overflow: auto; }
+.schedule-dialog table { width: 100%; border-collapse: collapse; }
+.schedule-dialog :is(td, th) { padding: 5px 7px; border-bottom: 1px solid var(--line); text-align: left; }
+.schedule-dialog td:first-child { white-space: pre-wrap; overflow-wrap: anywhere; }
+.schedule-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 15px; }
