@@ -1,6 +1,6 @@
 'use strict';
 (function(root){
-function mount(toolbar,{title,size,onChange,defaultTitle=title,defaultSize=size}){
+function mount(toolbar,{title,size,onChange,defaultTitle=title,defaultSize=size,allowAutomatic=false}){
  toolbar.querySelector('.print-title-controls')?.remove();
  const controls=toolbar.ownerDocument.createElement('div');
  controls.className='print-title-controls';
@@ -8,14 +8,15 @@ function mount(toolbar,{title,size,onChange,defaultTitle=title,defaultSize=size}
  const input=controls.querySelector('input[type=text]'),slider=controls.querySelector('input[type=range]'),output=controls.querySelector('output');
  const update=()=>{
   output.textContent=slider.value+' пт';
-  onChange(input.value.trim()||defaultTitle,+slider.value);
+  onChange(input.value.trim()||(allowAutomatic?undefined:defaultTitle),+slider.value);
  };
- input.value=title;
+ input.value=title??'';
+ if(allowAutomatic)input.placeholder=defaultTitle||'Автоматически по листам';
  slider.value=size;
  output.textContent=slider.value+' пт';
  input.oninput=slider.oninput=update;
  controls.querySelector('button').onclick=()=>{
-  input.value=defaultTitle;
+  input.value=allowAutomatic?'':defaultTitle;
   slider.value=defaultSize;
   update();
  };

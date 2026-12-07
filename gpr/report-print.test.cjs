@@ -174,3 +174,27 @@ test('Printed Gantt and baseline cut omit the baseline caption',()=>{
   assert.match(html,/Работа/);
  }
 });
+
+test('A combined cut honors a typed title equal to the schedule title through pagination and resets to page titles',()=>{
+ const {parseHTML}=require('linkedom'),fs=require('node:fs'),vm=require('node:vm');
+ const {document}=parseHTML('<div id="toolbar"></div>'),window={};
+ vm.runInNewContext(fs.readFileSync(require.resolve('./print-title.js'),'utf8'),{window});
+ const o={...options,mode:'dynamics',combinedPrint:true,title:'Кладка'};
+ const sheets=[{...pages(full)[0],combinedTitle:'Оставшаяся кладка'},{...pages(full)[0],combinedTitle:'Инж.здания'}];
+ const titles=()=>[...parseHTML(R.html(sheets,o)).document.querySelectorAll('h1')].map(h=>h.textContent);
+ const controls=window.GPR_PRINT_TITLE.mount(document.getElementById('toolbar'),{
+  size:15,defaultTitle:'Оставшаяся кладка',allowAutomatic:true,
+  onChange:title=>{o.printTitleOverride=title;}
+ });
+ const field=controls.querySelector('input[type=text]'),slider=controls.querySelector('input[type=range]');
+ assert.equal(field.value,'');
+ assert.deepEqual(titles(),['Оставшаяся кладка','Инж.здания']);
+ field.value='Кладка';
+ field.oninput();
+ assert.deepEqual(titles(),['Кладка','Кладка']);
+ slider.value='18';
+ slider.oninput();
+ assert.deepEqual(titles(),['Кладка','Кладка']);
+ controls.querySelector('button').onclick();
+ assert.deepEqual(titles(),['Оставшаяся кладка','Инж.здания']);
+});

@@ -323,9 +323,9 @@ function preview(document,rows,options){
   const toolbar=root.querySelector('.report-actions');
   const heading=root.querySelector('[data-auto-print-title]');
   const size=heading?Math.round(parseFloat(document.defaultView.getComputedStyle(heading).fontSize)*.75)||18:18;
-  const defaultTitle=options.title||'';
-  rootWindow().GPR_PRINT_TITLE.mount(toolbar,{title:options.printTitleOverride??defaultTitle,defaultTitle,size,onChange:(title,size)=>{
-   options.printTitleOverride=title===defaultTitle?undefined:title;
+  const defaultTitle=heading?.dataset.autoPrintTitle||options.title||'';
+  rootWindow().GPR_PRINT_TITLE.mount(toolbar,{title:options.printTitleOverride,defaultTitle,size,allowAutomatic:true,onChange:(title,size)=>{
+   options.printTitleOverride=title;
    root.style.setProperty('--print-title-size',size+'pt');
    for(const heading of root.querySelectorAll('[data-auto-print-title]'))heading.textContent=options.printTitleOverride??heading.dataset.autoPrintTitle;
    if(frame!==null)window.cancelAnimationFrame(frame);
