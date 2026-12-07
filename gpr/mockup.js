@@ -50,9 +50,10 @@ function setupFlavor(){
 function finishingFields(t,ro){return `<div class="sect">Расположение и раздел</div><div class="g3">${['building','block','floor'].map((k,i)=>field(['Здание','Блок','Этаж'][i],'task-'+k,t[k],'text',ro||!t.summary)).join('')}</div><div class="g2">${field('Раздел','task-category',t.category,'text',ro)}<datalist id="entryCategories">${[...new Set(shown.tasks.map(x=>x.category).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>${field('Номер помещения','task-room',t.room,'text',ro)}</div>${field('Помещение / зона','task-roomName',t.roomName,'text',ro)}${!t.summary?`<label class="chk"><input type="checkbox" id="volumeProgress" ${t.progressMode==='volume'?'checked':''} ${ro?'disabled':''}> Считать готовность по объёму и дневному факту</label>`:''}${(t.importNotes||[]).length?`<div class="warnbox">${t.importNotes.map(esc).join('<br>')}</div>`:''}${field('Длительность из Excel (исходная)','sourceDuration',t.sourceDuration==null?'':Math.ceil(t.sourceDuration),'text',true)}`;}
 async function loadBaselines(){
  const picker=$('baselineSelect');
- const rows=await response(client.from('gpr_items').select('id,label:data->>label,at:data->>at').eq('schedule_id',sid).eq('kind','meta').like('id','baseline-%').order('data->>at',{ascending:false,nullsFirst:false}).order('id'));
- const newestSaved=rows.find(r=>/^baseline-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(r.id));
- const active=rows.find(r=>r.id==='baseline-current')||newestSaved||rows.find(r=>r.id===live?.settings?.initialBaseline)||rows.find(r=>r.id==='baseline-source')||rows[0];
+ const source=live?.settings?.initialBaseline||'baseline-source';
+ const ids=[...new Set(['baseline-current',source,'baseline-source'])];
+ const rows=await response(client.from('gpr_items').select('id,label:data->>label').eq('schedule_id',sid).eq('kind','meta').in('id',ids));
+ const active=ids.map(id=>rows.find(r=>r.id===id)).find(Boolean);
  picker.innerHTML=active?`<option value="${esc(active.id)}">${esc(active.label||'Базовый план')}</option>`:'';
  picker.value=active?.id||'';
  await selectBase();
