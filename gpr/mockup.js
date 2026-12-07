@@ -303,7 +303,15 @@ function printTable(){return window.GPR_REPORT.prepare(document,printRows(),prin
 W.mount(document.querySelector('.mock-top'),render);W.printControls();
 const holidays=window.GPR_HOLIDAYS.mount($('rangeEnd').closest('label'),()=>[$('rangeStart').value,$('rangeEnd').value]);
 function mockCutRows(data,visible=false,complete=false){const saved=shown,savedCollapsed=collapsed;try{shown=data;if(visible)collapsed=new Set;C.rollup(shown,today);const ordered=visible?treeRows(false,false,complete):data.tasks.map(t=>({t,depth:0}));return ordered.map(({t,depth},i)=>({...t,start:t.start?C.date(t.start):null,finish:t.finish?C.date(t.finish):null,depth,order:i,context:locationLabel(t)}));}finally{shown=saved;collapsed=savedCollapsed;}}
-const cuts=new window.GPR_CUTS.Controller({client,id:()=>sid,normalize:d=>mockCutRows(d),updateFilters:refreshWorkOptions,visible:d=>mockCutRows(d,true),metricRows:d=>mockCutRows(d,true,true),canEdit:()=>owner&&!busy,archiveTasks:id=>taskBatch.archive(id),onBaselineChanged:record=>record.id===$('baselineSelect').value?selectBase():undefined,openTask:id=>openEditor(id),host:$('workspace'),mount:$('views').parentElement,title:()=>W.title(live?.settings.title||'График работ'),baseId:()=>$('baselineSelect').value,blocked:()=>{if(dirty){error(Error('Сначала сохраните или закройте карточку.'));return true;}return false;}});
+async function saveCutComment(id,value){
+ await inlineEdits.flush();
+ if(!owner||busy||dirty)throw Error('Закройте карточку и дождитесь завершения сохранения.');
+ const next=C.copy(live),task=next.tasks.find(t=>t.id===id&&!t.summary);
+ if(!task)throw Error('Работа не найдена в текущем графике.');
+ window.GPR_CUTS.setTaskComment(task,value);
+ await commit(next,'Комментарий сохранён',{inline:true});
+}
+const cuts=new window.GPR_CUTS.Controller({client,id:()=>sid,normalize:d=>mockCutRows(d),updateFilters:refreshWorkOptions,visible:d=>mockCutRows(d,true),metricRows:d=>mockCutRows(d,true,true),canEdit:()=>owner&&!busy,canSeeAdjustments:()=>owner,saveComment:saveCutComment,archiveTasks:id=>taskBatch.archive(id),onBaselineChanged:record=>record.id===$('baselineSelect').value?selectBase():undefined,openTask:id=>openEditor(id),host:$('workspace'),mount:$('views').parentElement,title:()=>W.title(live?.settings.title||'График работ'),baseId:()=>$('baselineSelect').value,blocked:()=>{if(dirty){error(Error('Сначала сохраните или закройте карточку.'));return true;}return false;}});
 const taskBatch=window.GPR_TASK_BATCH.mount({
  client,id:()=>sid,host:$('workspace'),mount:$('calendarControlRow'),
  canEdit:()=>owner&&!busy&&!historical,
@@ -352,7 +360,11 @@ $('views').querySelector('[data-view="history"]').hidden=true;
 $('views').querySelectorAll('button').forEach(b=>b.onclick=async()=>{await inlineEdits.flush();if(dirty){error(Error('Сначала сохраните или закройте карточку.'));return;}view=b.dataset.view;for(const x of $('views').querySelectorAll('button'))x.classList.toggle('on',x===b);if(view==='compare'||view==='history'){historical=false;shown=C.copy(live);refreshWorkOptions();await cuts.activate();}else{cuts.deactivate();await selectStates().catch(error);}});$('zooms').querySelectorAll('button').forEach(b=>b.onclick=()=>{zoom=b.dataset.zoom;$('zooms').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));render();});$('collapse').onclick=()=>{if(cuts.active){cuts.toggleGroups();return;}if(collapsed.size)collapsed.clear();else shown?.tasks.filter(t=>t.summary&&t.parent).forEach(t=>collapsed.add(t.id));$('collapse').textContent=collapsed.size?'Развернуть группы':'Свернуть группы';render();};
 $('login').onclick=()=>{$('authError').textContent='';$('authDialog').showModal();};$('authCancel').onclick=()=>{$('authDialog').close();$('password').value='';};$('authForm').onsubmit=async e=>{e.preventDefault();$('authSubmit').disabled=true;try{await response(client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value}));$('password').value='';$('authDialog').close();await load();}catch(e){$('authError').textContent=e.message;}finally{$('authSubmit').disabled=false;}};
 $('logout').onclick=async()=>{if(busy)return;if(dirty&&!confirm('Выйти без сохранения?'))return;await response(client.auth.signOut({scope:'local'}));session=null;if(isPrivate())lockPrivate();closeEditor(true);await load().catch(error);};
-client.auth.onAuthStateChange?.(event=>{if(event==='SIGNED_OUT'&&isPrivate()){session=null;lockPrivate();}});
+client.auth.onAuthStateChange?.(event=>{
+ if(event!=='SIGNED_OUT')return;
+ session=null;owner=false;cuts.clearPrivateAdjustments();
+ if(isPrivate())lockPrivate();else setAccess();
+});
 window.addEventListener('beforeunload',e=>{if(dirty||busy){e.preventDefault();e.returnValue='';}});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&draft)closeEditor();});
 document.body.classList.add('compact-rows');$('compact').onchange=()=>{document.body.classList.toggle('compact-rows',$('compact').checked);scheduleLinks();};$('nameWidth').oninput=()=>{document.documentElement.style.setProperty('--name-width',$('nameWidth').value+'px');render();};$('lookAhead').onchange=()=>{$('rowMode').disabled=false;if($('lookAhead').value){collapsed.clear();$('rangeStart').value=$('reportDate').value;$('rangeEnd').value=C.date(C.time($('reportDate').value)+(+$('lookAhead').value-1)*C.DAY);}render();};
 $('reportDate').value=today;$('compareDate').value=C.date(C.time(today)-7*C.DAY);$('rangeStart').value=C.date(C.time(today)-14*C.DAY);$('rangeEnd').value=C.date(Date.UTC(+today.slice(0,4),+today.slice(5,7)+1,0));

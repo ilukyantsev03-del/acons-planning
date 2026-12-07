@@ -902,7 +902,17 @@ function facadeCutRows(data,onlyVisible=false,complete=false){
  const rows=[];for(const g of groups(onlyVisible?filtered(false,S,complete):Object.values(tasks))){const groupId=g.label===null?null:'cut-group-'+ui.group+'-'+(ui.group==='stage'?(stages[g.key]?.order??g.key):g.key);if(groupId)rows.push({id:groupId,name:g.label,parent:null,summary:true,start:g.s==null?null:isoOf(g.s),finish:g.f==null?null:isoOf(g.f),order:rows.length,depth:0});for(const t of g.items){const r=S[t.id];rows.push({...t,id:t.id,parent:groupId,summary:false,filterStageLabel:stageOf(t)?.name,filterCritical:isCrit(t),order:rows.length,depth:groupId?1:0,context:[stages[t.stage]?.short,t.section,t.contractor].filter(Boolean).join(' · '),start:startOf(t,r)==null?null:isoOf(startOf(t,r)),finish:finishOf(t,r)==null?null:isoOf(finishOf(t,r))});}}return rows;
  }finally{tasks=saved.tasks;stages=saved.stages;compute();}
 }
-const cuts=new window.GPR_CUTS.Controller({client,id:()=>store.scheduleId,normalize:d=>facadeCutRows(d),updateFilters:renderFilters,visible:d=>facadeCutRows(d,true),metricRows:d=>facadeCutRows(d,true,true),canEdit:()=>canWrite&&!store.writing,archiveTasks:id=>taskBatch.archive(id),onBaselineChanged:record=>{
+async function saveCutComment(id,value){
+ await inlineEdits.flush();
+ if(!canWrite||store.writing||dirty)throw Error('Закройте карточку и дождитесь завершения сохранения.');
+ const task=tasks[id];
+ if(!task)throw Error('Работа не найдена в текущем графике.');
+ const next=clone(task);
+ window.GPR_CUTS.setTaskComment(next,value);
+ await store.save('task',id,next);
+ useData(store.snapshot());
+}
+const cuts=new window.GPR_CUTS.Controller({client,id:()=>store.scheduleId,normalize:d=>facadeCutRows(d),updateFilters:renderFilters,visible:d=>facadeCutRows(d,true),metricRows:d=>facadeCutRows(d,true,true),canEdit:()=>canWrite&&!store.writing,canSeeAdjustments:()=>canWrite,saveComment:saveCutComment,archiveTasks:id=>taskBatch.archive(id),onBaselineChanged:record=>{
  if(record.id!=='baseline')return;
  store.rows.set(store.key('meta',record.id),record);
  baseline=record.data;
@@ -974,7 +984,10 @@ $('loginForm').onsubmit=async event=>{
   finally{button.disabled=false;}
 };
 $('logoutButton').onclick=async()=>{if(store.writing){toast('Дождитесь сохранения');return;}if(dirty&&!confirm('Выйти без сохранения изменений карточки?'))return;const r=await client.auth.signOut({scope:'local'});if(r.error){toast(r.error.message);return;}canWrite=false;store.canEdit=false;dirty=false;draft=null;$('drawer').classList.remove('open');await refreshAuth();};
-client.auth.onAuthStateChange(()=>{setTimeout(()=>refreshAuth(),0);});
+client.auth.onAuthStateChange(event=>{
+ if(event==='SIGNED_OUT'){store.canEdit=false;canWrite=false;cuts.clearPrivateAdjustments();}
+ setTimeout(()=>refreshAuth(),0);
+});
 window.addEventListener('beforeunload',event=>{if(dirty||store.writing){event.preventDefault();event.returnValue='';}});
 window.GPR_EDITOR={rateUnit,resourceFactor,rateCalc,rateFact,durFromRate,compute,snapshot,openDrawer,getTasks:()=>tasks,getSchedule:()=>S,refresh:()=>loadSchedule(store.scheduleId)};
 refreshAuth();

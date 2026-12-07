@@ -32,3 +32,37 @@ test('Status follows explicit progress or actual evidence, not a past planned da
 test('Comments escape markup and preserve adjustment disclosure',()=>{const row={name:'Work',after:{comment:'<script>bad()</script>',correction:{day:'2026-11-20',reason:'Уточнение'}}};const html=C.cutCell(row,'comment',{showCorrectionNotes:true});assert(!html.includes('<script>'));assert(html.includes('&lt;script&gt;'));assert(html.includes('Оценка уточнена'));assert(html.includes('20.11.26'));});
 test('Compact print uses selected columns and full-width section separators',()=>{const rows=C.comparison(before,after,base,[],'2026-11-17','2026-11-20'),html=C.reportHtml([{rows}],{title:'Test',firstDate:'2026-11-17',secondDate:'2026-11-20',showMetrics:false,showOverallProgress:false});assert(html.includes('colspan="11"'));assert(html.includes('Комментарий'));assert(!html.includes('Окончание на 17.11.26'));assert(html.includes('cut-row-pending'));});
 
+
+test('Dates print as four fields or two ranges on every schedule',()=>{
+ const dates=cols=>cols.map(c=>c.key).filter(key=>['start','finish','baseStart','baseFinish','currentDates','baseDates'].includes(key));
+ const separate=['start','finish','baseStart','baseFinish'];
+ assert.deepEqual(dates(C.cutColumns()),separate);
+ for(const combinedPrint of [false,true]){
+  assert.deepEqual(dates(C.cutColumns({combinedPrint,compactDates:false})),separate);
+  assert.deepEqual(dates(C.cutColumns({combinedPrint,compactDates:true})),['currentDates','baseDates']);
+ }
+});
+
+test('Comments edit from the screen, stay plain in print, and synchronize legacy fields',()=>{
+ const task={id:'w',name:'Работа',note:'старый',comment:'другой',finish:'2026-12-07'};
+ C.setTaskComment(task,'<новый>');
+ assert.equal(task.note,'<новый>');
+ assert.equal(task.comment,'<новый>');
+ const row={...task,after:task};
+ assert.match(C.cutCell(row,'comment',{editComment:true}),/data-comment-cut="w"/);
+ const printed=C.cutCell(row,'comment',{printCut:true});
+ assert.match(printed,/&lt;новый&gt;/);
+ assert.doesNotMatch(printed,/data-comment-cut/);
+ C.setTaskComment(task,'');
+ assert.equal(task.note,'');
+ assert.equal(task.comment,'');
+});
+
+test('Historical adjustments are not applied by the controller without owner access',()=>{
+ const input=Object.create(C.Controller.prototype);
+ input.el=()=>({checked:true});
+ input.o={canSeeAdjustments:()=>false};
+ assert.equal(input.useAdjustments(),false);
+ input.o.canSeeAdjustments=()=>true;
+ assert.equal(input.useAdjustments(),true);
+});

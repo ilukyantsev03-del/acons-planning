@@ -125,3 +125,21 @@ body.cut-view-active .cut-controls [data-cut=notice]{margin:0;padding:8px 10px;b
 .mock-status{text-align:center;font-size:12px}
 .mock-status .statusin{width:100%;padding:4px 2px;font:inherit;color:inherit;border:1px solid var(--line);background:var(--surface);border-radius:4px}
 .cut-deviation-button{font:inherit;color:inherit;background:transparent;border:0;padding:3px 4px;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+
+.cut-controls [hidden]{display:none!important}
+.cut-comment-button{width:100%;border:0;background:transparent;color:inherit;font:inherit;text-align:left;padding:0;cursor:pointer;white-space:pre-wrap;overflow-wrap:anywhere}
+.cut-comment-button:hover span,.cut-comment-button:focus-visible span{color:var(--glaB)}
+@media screen{
+ .unified-controls .top,.unified-controls .mock-top{padding-top:3px;padding-bottom:3px}
+ .unified-controls .top .accessbar,.unified-controls .mock-top .accessbar{margin-bottom:3px}
+ .unified-controls .titlebar{min-height:27px;margin-bottom:2px}
+ .unified-controls .mock-toolbar,.unified-controls .controls.work-controls{row-gap:4px;margin-block:2px}
+ .unified-controls .compact-control-row{row-gap:4px;margin-block:2px}
+ .unified-controls #selectionMetrics{margin-top:4px}
+ .unified-controls #selectionMetrics>summary{padding-block:3px}
+ body.cut-view-active .cut-controls{gap:4px 9px;margin:3px 0 5px}
+ body.cut-view-active .cut-controls [data-cut=notice]{padding:3px 7px;line-height:1.3}
+ body.cut-view-active .cut-controls .cut-volume-panel{padding:3px 7px}
+ body.cut-view-active .cut-volume-panel>label{margin-bottom:0}
+ body.cut-view-active .cut-clean thead th{padding-block:6px}
+}
