@@ -87,7 +87,8 @@ body.cut-view-active .cut-controls [data-cut=notice]{margin:0;padding:8px 10px;b
   width:min(140mm,100%);
   margin:0 0 3mm;
   table-layout:fixed;
-  font-size:8pt;
+  font-family:Arial,sans-serif;
+  font-size:calc(var(--cut-font,9pt) * var(--report-fit,1));
   font-variant-numeric:tabular-nums;
 }
 .report-page[data-paper=A4] .cut-volume-table{width:min(118mm,100%)}
@@ -101,11 +102,11 @@ body.cut-view-active .cut-controls [data-cut=notice]{margin:0;padding:8px 10px;b
 .report-page .cut-volume-table th:not(:first-child),
 .report-page .cut-volume-table td{text-align:center}
 .report-page .cut-volume-table thead{background:#e7eff6;color:#193047}
+.report-page .cut-volume-table thead th{font-size:.9em}
 .report-page .cut-volume-table tbody td{font-weight:600}
 .report-page .cut-volume-table tbody td:last-child{
   background:#e7eff6;
   color:#193b56;
-  font-size:10pt;
   font-weight:700;
 }
 

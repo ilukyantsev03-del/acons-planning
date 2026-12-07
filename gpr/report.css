@@ -372,5 +372,10 @@
 }
 
 #printRoot.report-auto-spacing .report-table tbody tr[style*="--report-auto-row-height"]{height:var(--report-auto-row-height)}
-#printRoot.report-auto-spacing .report-table .report-auto-group-start>td,
-#printRoot.report-auto-spacing .report-table .report-auto-group-start>th{border-top:var(--report-auto-group-gap) solid white!important}
+
+.report-page .report-table tbody td.report-name,
+.report-page .report-table tbody td.cut-work{vertical-align:middle}
+#printRoot .report-table .report-auto-gap>td{
+ height:var(--report-auto-group-gap);min-height:0;padding:0!important;
+ border:0!important;background:white!important;line-height:0;font-size:0!important;
+}

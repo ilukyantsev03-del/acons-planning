@@ -38,7 +38,7 @@ function readableMockupPlan(rows,start,end,paper,span,o){
  const days=span||Math.round((b-a)/DAY)+1,pages=[];for(let d=a;d<=b;d+=days*DAY)for(const rs of chunks){const parts=new Set(rs.filter(t=>!t.summary).map(t=>mockupPart(t,by))),subtitle=parts.size>1?'Поставки, общие работы и номера':parts.has('rooms')?'Номера и коридор':'Поставки, мебель и фасадные работы';pages.push({start:d,end:Math.min(b,d+(days-1)*DAY),rows:rs,subtitle:isCombinedPrint(o)?'':subtitle});}return markContinuations(pages);
 }
 function repaginateMockup(document,rows,o){
- document.getElementById('printRoot').classList.remove('report-auto-spacing');
+ clearAutoSpacing(document.getElementById('printRoot'));
  const root=document.getElementById('printRoot');if(!isReadableMockup(o)||o.layout==='fit')return root.querySelectorAll('.report-page').length;
  let count=0;
  for(let pass=0;pass<3;pass++){
@@ -255,6 +255,10 @@ function autoSpacing(heights,groupCount,tableHeight,budget,unit){
  const scale=requested>0?Math.min(1,spare*.5/requested):0;
  return {growth:growth*scale,gap:gap*scale};
 }
+function clearAutoSpacing(root){
+ root.classList.remove('report-auto-spacing');
+ root.querySelectorAll('.report-auto-gap').forEach(row=>row.remove());
+}
 function applyAutoSpacing(root,records){
  const layouts=records.map(({page,body,budget,unit})=>{
   const rows=[...body.querySelectorAll('tbody tr')],work=[],groups=[];
@@ -270,16 +274,23 @@ function applyAutoSpacing(root,records){
   if(growth>0)work.forEach((tr,i)=>tr.style.setProperty('--report-auto-row-height',heights[i]*(1+growth)/zoom+'px'));
   if(gap>0){
    page.style.setProperty('--report-auto-group-gap',gap/zoom+'px');
-   groups.forEach(tr=>tr.classList.add('report-auto-group-start'));
+   for(const tr of groups){
+    const spacer=tr.ownerDocument.createElement('tr');
+    spacer.className='report-auto-gap';
+    spacer.setAttribute('aria-hidden','true');
+    const cell=spacer.insertCell();
+    cell.colSpan=[...tr.cells].reduce((count,cell)=>count+cell.colSpan,0);
+    tr.before(spacer);
+   }
   }
  }
  root.classList.add('report-auto-spacing');
 }
 function fitPages(document){const root=document.getElementById('printRoot'),pages=[...root.querySelectorAll('.report-page')];if(!pages.length||root.getClientRects&&!root.getClientRects().length)return;
  const fill=root.dataset.fillHeight==='1',fit=root.dataset.fit==='1';
- root.classList.remove('report-auto-spacing');
+ clearAutoSpacing(root);
  for(const page of pages){page.classList.toggle('report-fill-height',fill);page.style.setProperty('--report-fit','1');page.style.removeProperty('--report-row-height');const wrap=page.querySelector('.report-calendar-wrap');if(wrap){
-  for(const tr of wrap.querySelectorAll('tbody tr')){tr.style.removeProperty('height');tr.style.removeProperty('--report-auto-row-height');tr.classList.remove('report-auto-group-start');}
+  for(const tr of wrap.querySelectorAll('tbody tr')){tr.style.removeProperty('height');tr.style.removeProperty('--report-auto-row-height');}
   wrap.style.zoom=page.classList.contains('report-dynamics')?'':'1';wrap.style.width='100%';
  }}
  const records=pages.map(page=>{const body=page.querySelector('.report-calendar-wrap'),unit=page.offsetWidth/(page.dataset.paper==='A4'?277:400),used=['header','.report-meta','footer','.report-metrics','.report-overall-progress','.cut-volume-table','.report-compact-status','.report-subtitle'].reduce((n,k)=>n+(page.querySelector(k)?.getBoundingClientRect().height||0),0);return {page,body,unit,budget:(page.dataset.paper==='A4'?182:265)*unit-used-13*unit,low:page.classList.contains('report-protect-font')?1:0,high:fill?1.6:1,protect:page.classList.contains('report-protect-font')};}).filter(r=>r.body&&r.unit>0);
@@ -303,7 +314,7 @@ function replacePages(root,markup){
 function close(document){document.body.classList.remove('report-preview');document.getElementById('printRoot').replaceChildren();}
 function preview(document,rows,options){
  let pages=prepare(document,rows,options);const root=document.getElementById('printRoot'),ganttMode=!options.mode||options.mode==='gantt',hasGantt=ganttMode&&options.compactWorkNames,width=ganttWidth(options)??timelineColumns(options).at(-1)[1];
- root.insertAdjacentHTML('afterbegin',`<div class="report-actions"><b>Предпросмотр · ${options.paper||'A3'} · Листов: ${pages}</b>${hasGantt?`<label class="report-width-control">Ширина Ганта <input id="reportGanttWidth" type="range" min="20" max="65" step="1" value="${width}" aria-label="Ширина Ганта в предпросмотре"><output id="reportGanttWidthValue" for="reportGanttWidth">${width}%</output></label>`:''}${ganttMode?`<label class="report-width-control"><input type="checkbox" id="reportResourceName" ${options.showResourceName?'checked':''}> Название ресурса</label><label class="report-width-control"><input type="checkbox" id="reportPeople" ${options.showPeople?'checked':''}> Количество людей</label>`:''}${options.finishingGantt?`<label class="report-width-control">Шрифт календаря <input id="reportCalendarFont" type="range" min="6" max="11" step="0.5" value="${finishingCalendarFont(options)}"><output id="reportCalendarFontValue">${finishingCalendarFont(options).toLocaleString('ru-RU')} пт</output></label>`:''}${isReadableMockup(options)?`<label class="report-font-control">Шрифт <select id="reportFontSize" aria-label="Размер шрифта печати">${[9,10,11,12].map(n=>`<option value="${n}" ${n===mockupFontSize(options)?'selected':''}>${n} pt</option>`).join('')}</select></label>`:''}${options.mode==='dynamics'?`<label class="report-width-control">Масштаб среза <input id="reportCutScale" type="range" min="100" max="150" step="5" value="${rootWindow().GPR_CUTS.cutPrintScale(options)}"><output id="reportCutScaleValue" for="reportCutScale">${rootWindow().GPR_CUTS.cutPrintScale(options)}%</output></label>`:''}<label class="report-width-control"><input type="checkbox" id="reportAutoSpacing" ${!options.fillHeight&&options.autoSpacing!==false?'checked':''}> Автоотступы</label><label class="report-width-control"><input type="checkbox" id="reportComment" ${(options.mode==='dynamics'?options.cutColumns?.comment!==false:options.showComment)?'checked':''}> Комментарий</label><span class="report-preview-info">В диалоге браузера выберите «Сохранить как PDF»</span><button id="reportPrint" class="btn dark">Печать / Сохранить PDF</button><button id="reportClose" class="btn">Закрыть</button></div>`);
+ root.insertAdjacentHTML('afterbegin',`<div class="report-actions"><b>Предпросмотр · ${options.paper||'A3'} · Листов: ${pages}</b>${hasGantt?`<label class="report-width-control">Ширина Ганта <input id="reportGanttWidth" type="range" min="20" max="65" step="1" value="${width}" aria-label="Ширина Ганта в предпросмотре"><output id="reportGanttWidthValue" for="reportGanttWidth">${width}%</output></label>`:''}${ganttMode?`<label class="report-width-control"><input type="checkbox" id="reportResourceName" ${options.showResourceName?'checked':''}> Название ресурса</label><label class="report-width-control"><input type="checkbox" id="reportPeople" ${options.showPeople?'checked':''}> Количество людей</label>`:''}${options.finishingGantt?`<label class="report-width-control">Шрифт календаря <input id="reportCalendarFont" type="range" min="6" max="11" step="0.5" value="${finishingCalendarFont(options)}"><output id="reportCalendarFontValue">${finishingCalendarFont(options).toLocaleString('ru-RU')} пт</output></label>`:''}${options.mode==='dynamics'||isReadableMockup(options)?`<label class="report-font-control">Шрифт таблиц <select id="reportFontSize" aria-label="Размер шрифта печати">${[9,10,11,12].map(n=>`<option value="${n}" ${n===(options.mode==='dynamics'?rootWindow().GPR_CUTS.cutFontSize(options):mockupFontSize(options))?'selected':''}>${n} pt</option>`).join('')}</select></label>`:''}${options.mode==='dynamics'?`<label class="report-width-control">Масштаб среза <input id="reportCutScale" type="range" min="100" max="150" step="5" value="${rootWindow().GPR_CUTS.cutPrintScale(options)}"><output id="reportCutScaleValue" for="reportCutScale">${rootWindow().GPR_CUTS.cutPrintScale(options)}%</output></label>`:''}<label class="report-width-control"><input type="checkbox" id="reportAutoSpacing" ${!options.fillHeight&&options.autoSpacing!==false?'checked':''}> Автоотступы</label><label class="report-width-control"><input type="checkbox" id="reportComment" ${(options.mode==='dynamics'?options.cutColumns?.comment!==false:options.showComment)?'checked':''}> Комментарий</label><span class="report-preview-info">В диалоге браузера выберите «Сохранить как PDF»</span><button id="reportPrint" class="btn dark">Печать / Сохранить PDF</button><button id="reportClose" class="btn">Закрыть</button></div>`);
  document.body.classList.add('report-preview');root.style.removeProperty('--print-title-size');root.scrollTop=0;
  const sizeInfo=()=>{if(isReadableMockup(options)&&options.layout!=='fit'){root.querySelector('.report-preview-info').textContent='Шрифт таблицы: '+mockupFontSize(options)+' pt · Читаемый размер сохранён';return;}const sizes=[...root.querySelectorAll('[data-text-scale]')].map(p=>parseInt(p.dataset.textScale));if(sizes.length)root.querySelector('.report-preview-info').textContent='Размер текста: '+Math.min(...sizes)+'% · Сохранить как PDF в диалоге браузера';};
  const slider=document.getElementById('reportGanttWidth'),fontSelect=document.getElementById('reportFontSize');
@@ -324,7 +335,14 @@ function preview(document,rows,options){
   };
  }
  const applyWidth=()=>{
-  if(fontSelect){options.mockupFontSize=+fontSelect.value;for(const page of root.querySelectorAll('.report-readable-mockup'))page.style.setProperty('--report-readable-font',options.mockupFontSize+'pt');}
+  if(fontSelect&&options.mode==='dynamics'){
+   options.cutFontSize=+fontSelect.value;
+   options.onCutFontChange?.(options.cutFontSize);
+   for(const page of root.querySelectorAll('.report-dynamics'))page.style.setProperty('--cut-font',options.cutFontSize+'pt');
+  }else if(fontSelect){
+   options.mockupFontSize=+fontSelect.value;
+   for(const page of root.querySelectorAll('.report-readable-mockup'))page.style.setProperty('--report-readable-font',options.mockupFontSize+'pt');
+  }
   if(calendarFont)options.calendarFont=+calendarFont.value;
   if(slider)options.ganttWidth=+slider.value;
   if(slider||calendarFont){const cols=new Map(timelineColumns(options));for(const page of root.querySelectorAll('.report-page[data-start]')){
@@ -376,7 +394,7 @@ function preview(document,rows,options){
   if(frame!==null)window.cancelAnimationFrame(frame);
   frame=window.requestAnimationFrame(()=>{frame=null;applyWidth();});
  };
- if(fontSelect)fontSelect.onchange=()=>{const setting=document.getElementById('printMockupFont');if(setting)setting.value=fontSelect.value;applyWidth();};
+ if(fontSelect)fontSelect.onchange=()=>{const setting=document.getElementById('printMockupFont');if(setting&&options.mode!=='dynamics')setting.value=fontSelect.value;applyWidth();};
  if(slider)slider.oninput=()=>{
   document.getElementById('reportGanttWidthValue').textContent=slider.value+'%';
   const setting=document.getElementById('printGanttWidth');if(setting){setting.value=slider.value;document.getElementById('printGanttWidthValue').textContent=slider.value+'% · таблица '+(100-slider.value)+'%';}
@@ -396,7 +414,7 @@ if(typeof window!=='undefined'){
   if(document.body.classList.contains('report-preview'))drawLinks(document);
  }));
 }
-root.GPR_REPORT={autoSpacing,isCombinedPrint,combinedRows,combinedPlan,combinedPageOptions,markContinuations,isReadableMockup,mockupFontSize,mockupPart,readableMockupPlan,repaginateMockup,barThickness,fittedBarThickness,fitBarThickness,calendarArtwork,ganttWidth,timelineColumns,dependencyColumns,dependencyRows,dependencyCell,dependencyLegend,overallProgressHtml,reportMetricsHtml,refreshGroups,metrics,metricsHtml,progressValue,sectionRows,finishingRows,calendarScale,overlaps,filterRows,plan,html,printHeading,prepare,preview,close,replacePages,drawLinks,fitPages};if(typeof module!=='undefined')module.exports=root.GPR_REPORT;
+root.GPR_REPORT={clearAutoSpacing,autoSpacing,isCombinedPrint,combinedRows,combinedPlan,combinedPageOptions,markContinuations,isReadableMockup,mockupFontSize,mockupPart,readableMockupPlan,repaginateMockup,barThickness,fittedBarThickness,fitBarThickness,calendarArtwork,ganttWidth,timelineColumns,dependencyColumns,dependencyRows,dependencyCell,dependencyLegend,overallProgressHtml,reportMetricsHtml,refreshGroups,metrics,metricsHtml,progressValue,sectionRows,finishingRows,calendarScale,overlaps,filterRows,plan,html,printHeading,prepare,preview,close,replacePages,drawLinks,fitPages};if(typeof module!=='undefined')module.exports=root.GPR_REPORT;
 })(typeof window!=='undefined'?window:globalThis);
 
 
