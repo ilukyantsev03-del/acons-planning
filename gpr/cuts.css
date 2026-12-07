@@ -143,3 +143,8 @@ body.cut-view-active .cut-controls [data-cut=notice]{margin:0;padding:8px 10px;b
  body.cut-view-active .cut-volume-panel>label{margin-bottom:0}
  body.cut-view-active .cut-clean thead th{padding-block:6px}
 }
+
+/* The selected report size applies equally to work, status, dates and deviations. */
+.report-dynamics .cut-dynamics{font-family:Arial,sans-serif}
+.report-dynamics .cut-dynamics tbody td{font-family:inherit}
+.report-dynamics .cut-dynamics tbody .cut-status{font:inherit}

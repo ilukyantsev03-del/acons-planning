@@ -318,14 +318,13 @@
 .report-combined .report-table .report-level-1>th,
 .report-combined.report-readable-mockup .report-table .report-level-1>td{background:#e7eff6!important;border-top:.2mm solid #a9bdcf;color:#193047;font-weight:700;padding:.8mm 1mm}
 .report-combined .report-level-0 .report-name b{text-transform:uppercase}
-.report-combined .report-table .cut-work{font-size:var(--cut-font,9pt)}
-.report-combined .report-table .cut-comment{font-size:8pt;color:#526274;line-height:1.25}
-.report-combined .report-table .cut-date-range{text-align:center;white-space:normal;font-size:8pt;font-variant-numeric:tabular-nums}
+.report-combined .report-table .cut-comment{color:#526274;line-height:1.25}
+.report-combined .report-table .cut-date-range{text-align:center;white-space:normal;font-variant-numeric:tabular-nums}
 .report-combined .report-table .cut-number.bad,
 .report-combined .report-table .report-shift.report-late{background:#fff0ee!important;color:#b42318!important;font-weight:700}
 .report-combined .report-table .cut-number.good,
 .report-combined .report-table .report-shift.report-early{background:#edf8f0!important;color:#176b3a!important;font-weight:700}
-.report-combined .report-table .cut-status{font-size:8pt;background:none;padding:0;border:0}
+.report-combined .report-table .cut-status{font-size:inherit;background:none;padding:0;border:0}
 .report-combined .cut-status>i{display:none}
 .report-combined footer{font-size:6.5pt;line-height:1.2;margin-top:1.5mm}
 .report-combined.report-compact-cut .cut-dynamics td{padding:.4mm .9mm;line-height:1.12}

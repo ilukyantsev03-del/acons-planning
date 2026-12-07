@@ -162,3 +162,15 @@ test('Comments print on demand in Gantt, facts and baseline cuts with aligned co
   assert.equal(table.querySelector('.report-comment')?.textContent,showComment?note:undefined);
  }
 });
+
+test('Printed Gantt and baseline cut omit the baseline caption',()=>{
+ const rows=[{id:'w',name:'Работа',start:'2026-11-18',finish:'2026-11-20',baseStart:'2026-11-17',baseFinish:'2026-11-19'}];
+ const opts={title:'Пример',paper:'A3',today:'2026-11-20',baseline:'Название базы'};
+ const start=Date.UTC(2026,10,17),end=Date.UTC(2026,10,24);
+ const pages=[{rows,start,end}];
+ for(const mode of ['gantt','cut']){
+  const html=R.html(pages,{...opts,mode});
+  assert.doesNotMatch(html,/Базовый план:|Название базы/);
+  assert.match(html,/Работа/);
+ }
+});

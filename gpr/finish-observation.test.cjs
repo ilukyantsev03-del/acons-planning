@@ -53,10 +53,11 @@ test('A weekly correction works with both sign conventions and keeps the reason 
  assert.equal(compare('finish-minus-plan',[edit],'v2').was,4);
  assert.equal(compare('finish-minus-plan',[edit,{...edit,revoked:true}]).was,4);
  assert.match(C.cutCell(adjusted,'was',{editDeviation:true}),/data-deviation-cut="a"/);
- const options={paper:'A3',firstDate:day,secondDate:'2026-12-01',showCorrectionNotes:true};
+ const options={paper:'A3',firstDate:day,secondDate:'2026-12-01',baseline:'План Excel',showCorrectionNotes:true,cutColumns:{correction:true}};
  const paper=C.reportHtml([{rows:[adjusted]}],options);
  assert.match(paper,/Рабочий комментарий/);
- assert.match(paper,/исходно \+4 дн/);
- assert.doesNotMatch(paper,/Сверка с журналом|data-deviation-cut/);
+ assert.match(paper,/\+6 дн\./);
+ assert.match(C.cutCell(adjusted,'was'),/исходно \+4 дн/);
+ assert.doesNotMatch(paper,/Сверка с журналом|data-deviation-cut|исходно|Уточнен[ои]|Базовый план:|План Excel/);
  assert.doesNotMatch(C.reportHtml([{rows:[adjusted]}],{...options,cutColumns:{comment:false}}),/Рабочий комментарий/);
 });
