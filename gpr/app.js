@@ -940,7 +940,7 @@ async function saveCutComment(id,value){
  await store.save('task',id,next);
  useData(store.snapshot());
 }
-const cuts=new window.GPR_CUTS.Controller({client,id:()=>store.scheduleId,normalize:d=>facadeCutRows(d),updateFilters:renderFilters,visible:d=>facadeCutRows(d,true),metricRows:d=>facadeCutRows(d,true,true),canEdit:()=>canWrite&&!store.writing,canSeeAdjustments:()=>canWrite,saveComment:saveCutComment,archiveTasks:id=>taskBatch.archive(id),onBaselineChanged:record=>{
+const cuts=new window.GPR_CUTS.Controller({client,id:()=>store.scheduleId,normalize:d=>facadeCutRows(d),updateFilters:renderFilters,visible:d=>facadeCutRows(d,true),printPeriod:()=>{const p=$('facadePeriodOnly').checked&&facadePeriod();return p&&p.start+'/'+p.finish;},metricRows:d=>facadeCutRows(d,true,true),canEdit:()=>canWrite&&!store.writing,canSeeAdjustments:()=>canWrite,saveComment:saveCutComment,archiveTasks:id=>taskBatch.archive(id),onBaselineChanged:record=>{
  if(record.id!=='baseline')return;
  store.rows.set(store.key('meta',record.id),record);
  baseline=record.data;

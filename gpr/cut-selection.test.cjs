@@ -27,3 +27,23 @@ test('Parking cuts group the selected work by section and the saved zone',()=>{
  assert.equal(rows.find(t=>t.id==='120').was,8);
  assert.equal(JSON.stringify(source),snapshot);
 });
+
+test('Period print starts with every filtered work across schedule profiles',()=>{
+ for(const profile of ['facade-main','parking-main','finishing-main','lifts-main','combined-main','mockup-block2','future']){
+  let period='';
+  const c=Object.create(C.Controller.prototype);
+  c.o={id:()=>profile,printPeriod:()=>period};
+  c.excludedPrint=new Set(['a','c','d']);
+  assert.equal(C.printableRows(rows,c.printExclusions()).length,0);
+  period='2026-12-01/2026-12-10';
+  assert.deepEqual(C.printableRows(rows,c.printExclusions()).filter(t=>!t.summary).map(t=>t.id),['a','c','d']);
+  c.printExclusions().add('a');
+  assert.deepEqual(C.printableRows(rows,c.printExclusions()).filter(t=>!t.summary).map(t=>t.id),['c','d']);
+  period='2026-12-02/2026-12-10';
+  assert.equal(c.printExclusions().size,0);
+  period='';
+  assert.equal(c.printExclusions().size,3);
+  period='2026-12-01/2026-12-10';
+  assert.equal(c.printExclusions().size,0);
+ }
+});
