@@ -222,3 +222,11 @@ test('A Monday status line sits inside Monday, and Sunday only keeps its weekend
  assert.match(weekly.days,/left:75%.*07\.12\.2026/);
  assert.match(R.calendarArtwork(start,end,{...options,today},'test').defs,/x1="750" x2="750"[^>]+stroke="#cf3030"/);
 });
+
+test('Calendar work covers the displayed finish date inclusive',()=>{
+ const span=R.calendarSpan('2026-12-08T08:00:00','2026-12-20T00:00:00');
+ assert.deepEqual(span,{start:Date.UTC(2026,11,8),end:Date.UTC(2026,11,21)});
+ assert.deepEqual(R.calendarSpan('2026-12-20','2026-12-20'),{start:Date.UTC(2026,11,20),end:Date.UTC(2026,11,21)});
+ assert.equal(R.calendarSpan('2026-12-20',null),null);
+ assert.equal(R.calendarSpan('2026-12-20','2026-12-19'),null);
+});

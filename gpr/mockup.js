@@ -120,9 +120,18 @@ function render(){holidays.update();if(cuts.active){cuts.render();return;}refres
  if(zoom==='day'||(zoom==='week'&&dt.getUTCDay()===1))dayHead+=`<div class="mock-day${dt.getUTCDay()===0?' sunday-date':nonwork?' off':''}${zoom==='day'&&iso===markerDay?' calendar-date-current':''}" style="left:${d*cell}px;width:${zoom==='day'?cell:7*cell}px">${dt.getUTCDate()}${zoom==='day'?`<small>${['вс','пн','вт','ср','чт','пт','сб'][dt.getUTCDay()]}</small>`:''}</div>`;
  if(nonwork||dt.getUTCDay()===0)off+=`<div class="mock-off${dt.getUTCDay()===0?' sunday-band':''}" style="left:${d*cell}px;width:${cell}px"></div>`;}
  const todayX=x(markerDay)+cell/2,todayLine=todayX>=0&&todayX<width?`<div class="mock-today" style="left:${todayX}px" title="Состояние на ${fmt(markerDay)}"></div>`:'';
- const band=(t,cls)=>{if(!t.start||!t.finish)return '';const a=x(t.start),w=Math.max((C.time(t.finish)-C.time(t.start))/C.DAY*cell,3);if(a+w<0||a>width)return'';return `<div class="${cls}" style="left:${a}px;width:${w}px"></div>`;};
- const body=rows.map(({t,depth},index)=>{const previous=rows[index-1]?.t,zoneBreak=isParking()&&!t.summary&&t.section==='Земляные работы и анкеры'&&(!previous||previous.summary||previous.parent!==t.parent); const a=x(t.start),w=Math.max(((C.time(t.finish)-C.time(t.start))/C.DAY+(isLifts()?1:0))*cell,3),p=C.progress(t);let bar=t.ms&&!t.summary?`<div class="mock-diamond" data-open="${esc(t.id)}" style="left:${a-6.5}px"></div>`:`<div class="mock-bar" data-open="${esc(t.id)}" style="left:${a}px;width:${w}px"><div class="done" style="width:${p}%"></div></div>`;
- if(!t.start||!t.finish)bar='';
+ const barRange=t=>{
+  const span=window.GPR_REPORT.calendarSpan(C.date(t.start),C.date(t.finish));
+  if(!span)return null;
+  const left=x(span.start),right=x(span.end);
+  return right>0&&left<width?{left,width:right-left}:null;
+ };
+ const barStyle=({left,width})=>`left:${left}px;width:${width}px`;
+ const band=(t,cls)=>{const range=barRange(t);return range?`<div class="${cls}" style="${barStyle(range)}"></div>`:'';};
+ const body=rows.map(({t,depth},index)=>{
+ const previous=rows[index-1]?.t,zoneBreak=isParking()&&!t.summary&&t.section==='Земляные работы и анкеры'&&(!previous||previous.summary||previous.parent!==t.parent);
+ const range=barRange(t),p=C.progress(t);
+ const bar=!range?'':t.ms&&!t.summary?`<div class="mock-diamond" data-open="${esc(t.id)}" style="left:${range.left+cell/2-6.5}px"></div>`:`<div class="mock-bar" data-open="${esc(t.id)}" style="${barStyle(range)}"><div class="done" style="width:${p}%"></div></div>`;
  return `<tr data-id="${esc(t.id)}" data-depth="${depth}" data-section="${esc(t.id.startsWith('parking-section-')?t.id:'')}" class="${zoneBreak?'parking-zone-start':''} ${isFinishing()?window.GPR_FINISHING.rowClass(t):''} ${t.summary?'summary':''} ${!t.parent?'root':''}">${nameCell(t,depth)}${percentCell(t)}${statusCell(t)}${W.quantityCell(t)}${durationCell(t)}<td class="dates"><span class="date-current"><b>Текущий</b><time>${fmt(t.start)} — ${fmt(t.finish)}</time></span><span class="date-base"><b>База</b><time>${bb[t.id]?fmt(bb[t.id].start)+' — '+fmt(bb[t.id].finish):'не задана'}</time></span></td>${shiftCell(t,bb[t.id])}<td class="timeline" style="width:${width}px;--cell:${cell}px">${off}${todayLine}${bb[t.id]?band(bb[t.id],'mock-base'):''}${ps.has(t.id)?band(ps.get(t.id),'mock-prior'):''}${bar}</td></tr>`;}).join('');
  work.innerHTML=`<table class="mock-table" style="width:${(+$('nameWidth').value||460)+110+145+96+232+78+width+(W.quantity()?150:0)}px"><colgroup><col style="width:${+$('nameWidth').value||460}px"><col style="width:110px"><col style="width:145px">${W.quantity()?'<col style="width:150px">':''}<col style="width:96px"><col style="width:232px"><col style="width:78px"><col style="width:${width}px"></colgroup><thead><tr><th>${sid==='mockup-block2'?'№ · ':''}Работа / группа</th><th>Готово</th><th>Статус</th>${W.quantity()?'<th>Выполнено / объём</th>':''}<th title="Длительность по календарю графика">Дней</th><th>Текущие сроки / база</th><th>Сдвиг</th><th class="timeline"><div class="mock-scale" style="width:${width}px">${months}${dayHead}${zoom==='day'?'':todayLine}</div></th></tr></thead><tbody>${body}</tbody></table>`;bindRows();work.scrollLeft=sl;work.scrollTop=st;scheduleLinks();}
 let linkFrame=0;

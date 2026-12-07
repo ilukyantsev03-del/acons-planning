@@ -1,6 +1,10 @@
 'use strict';
 (function(root){
 const DAY=86400000,esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),day=s=>Date.parse(String(s).slice(0,10)+'T00:00:00Z'),fmt=n=>new Date(n).toLocaleDateString('ru-RU',{timeZone:'UTC'});
+function calendarSpan(start,finish){
+ const first=day(start),last=day(finish);
+ return Number.isFinite(first)&&Number.isFinite(last)&&last>=first?{start:first,end:last+DAY}:null;
+}
 function overlaps(t,start,end){return day(t.start)<=day(end)&&day(t.finish)>=day(start);}
 function filterRows(rows,o){if(!o.intervalOnly)return rows;const by=new Map(rows.map(t=>[t.id,t])),keep=new Set;for(const t of rows){if(t.summary)continue;if(!overlaps(t,o.start,o.end)&&!(o.intervalBasis==='either'&&overlaps({start:t.baseStart,finish:t.baseFinish},o.start,o.end)))continue;keep.add(t);const seen=new Set;for(let parent=by.get(t.parent);parent&&!seen.has(parent);parent=by.get(parent.parent)){seen.add(parent);keep.add(parent);}}return rows.filter(t=>keep.has(t));}
 function refreshGroups(rows){const by=new Map(rows.map(t=>[t.id,t])),desc=new Map;for(const t of rows){if(t.summary)continue;const seen=new Set;for(let id=t.parent;by.has(id)&&!seen.has(id);id=by.get(id).parent){if(!desc.has(id))desc.set(id,[]);desc.get(id).push(t);seen.add(id);}}
@@ -202,7 +206,7 @@ function printHeading(options){
 }
 function html(pages,options){if(isCombinedPrint(options)&&!options._combinedRender)return pages.map((p,i)=>html([{...p,combinedPageIndex:i,combinedPageCount:pages.length}],{...combinedPageOptions(p,options),_combinedRender:true})).join('');if(options.showTaskNumbers!==false||options.showPredecessors||options.showSuccessors||isReadableMockup(options)){const source=options.dependencyRows||pages.flatMap(p=>p.rows),by=new Map(dependencyRows(pages.flatMap(p=>p.rows),source).map(t=>[t.id,t]));pages=pages.map(p=>({...p,rows:p.rows.map(t=>({...t,reportNumber:by.get(t.id).reportNumber,reportPredecessors:by.get(t.id).reportPredecessors,reportSuccessors:by.get(t.id).reportSuccessors}))}));}if(options.mode==='facts')return factsHtml(pages,options);if(options.mode==='cut')return cutHtml(pages,options);if(options.mode==='dynamics')return rootWindow().GPR_CUTS.reportHtml(pages,options);const {date,paper='A3',context=''}=options;return pages.map((p,index)=>{index=p.combinedPageIndex??index;const count=Math.round((p.end-p.start)/DAY)+1,{days,months,detail}=calendarScale(p.start,p.end,options);
  const art=calendarArtwork(p.start,p.end,options,'report-calendar-'+index);
- const bar=(s,f,cls,ms=false)=>{if(!s||!f)return '';const from=(day(s)-p.start)/DAY,to=(day(f)-p.start)/DAY+1;if(to<=0||from>=count)return '';if(ms)return `<i class="report-ms" style="left:clamp(7px,${100*(from+.5)/count}%,calc(100% - 7px))">◆</i>`;const left=Math.max(0,from),right=Math.min(count,to);return `<i class="${cls}" style="left:${left/count*100}%;width:${(right-left)/count*100}%"></i>`;};
+ const bar=(s,f,cls,ms=false)=>{const span=calendarSpan(s,f);if(!span)return '';const from=(span.start-p.start)/DAY,to=(span.end-p.start)/DAY;if(to<=0||from>=count)return '';if(ms)return `<i class="report-ms" style="left:clamp(7px,${100*(from+.5)/count}%,calc(100% - 7px))">◆</i>`;const left=Math.max(0,from),right=Math.min(count,to);return `<i class="${cls}" style="left:${left/count*100}%;width:${(right-left)/count*100}%"></i>`;};
  const barProgress=t=>{if(!isReadableMockup(options)||options.showBarProgress===false||!t.start||!t.finish||day(t.finish)<p.start||day(t.start)>p.end)return '';const value=progressValue(t);if(value==null)return '';const end=Math.max(0,Math.min(100,(day(t.finish)-p.start+DAY)/(count*DAY)*100));return `<span class="report-bar-progress" style="left:clamp(0%,${end}%,calc(100% - 10mm))">${esc(value.toLocaleString('ru-RU',{maximumFractionDigits:1}))}%</span>`;};
  const body=p.rows.map(t=>{
   const label=t.start&&t.finish&&day(t.finish)>=day(t.start)&&day(t.finish)>=p.start&&day(t.start)<=p.end?resourceLabel(t,options):'';
@@ -417,7 +421,7 @@ if(typeof window!=='undefined'){
   if(document.body.classList.contains('report-preview'))drawLinks(document);
  }));
 }
-root.GPR_REPORT={clearAutoSpacing,autoSpacing,isCombinedPrint,combinedRows,combinedPlan,combinedPageOptions,markContinuations,isReadableMockup,mockupFontSize,mockupPart,readableMockupPlan,repaginateMockup,barThickness,fittedBarThickness,fitBarThickness,calendarArtwork,ganttWidth,timelineColumns,dependencyColumns,dependencyRows,dependencyCell,dependencyLegend,overallProgressHtml,reportMetricsHtml,refreshGroups,metrics,metricsHtml,progressValue,sectionRows,finishingRows,calendarScale,overlaps,filterRows,plan,html,printHeading,prepare,preview,close,replacePages,drawLinks,fitPages};if(typeof module!=='undefined')module.exports=root.GPR_REPORT;
+root.GPR_REPORT={calendarSpan,clearAutoSpacing,autoSpacing,isCombinedPrint,combinedRows,combinedPlan,combinedPageOptions,markContinuations,isReadableMockup,mockupFontSize,mockupPart,readableMockupPlan,repaginateMockup,barThickness,fittedBarThickness,fitBarThickness,calendarArtwork,ganttWidth,timelineColumns,dependencyColumns,dependencyRows,dependencyCell,dependencyLegend,overallProgressHtml,reportMetricsHtml,refreshGroups,metrics,metricsHtml,progressValue,sectionRows,finishingRows,calendarScale,overlaps,filterRows,plan,html,printHeading,prepare,preview,close,replacePages,drawLinks,fitPages};if(typeof module!=='undefined')module.exports=root.GPR_REPORT;
 })(typeof window!=='undefined'?window:globalThis);
 
 
