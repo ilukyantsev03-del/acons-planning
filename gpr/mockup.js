@@ -5,7 +5,7 @@ const fmt=s=>s?C.date(s).slice(8,10)+'.'+C.date(s).slice(5,7)+'.'+C.date(s).slic
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const client=window.supabase.createClient(window.GPR_CONFIG.url,window.GPR_CONFIG.publishableKey,{auth:{storageKey:'gpr-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const sid=new URL(location.href).searchParams.get('schedule')||'mockup-block2';
-let live=null,shown=null,prior=null,base=null,baseVersion=null,versions=new Map,revision=0,owner=false,session=null,busy=false,historical=false,view='gantt',zoom='day',collapsed=new Set,draft=null,dirty=false,stateAt='',previousAt='';
+let live=null,shown=null,prior=null,base=null,baseVersion=null,loadedBaselineId='',versions=new Map,revision=0,owner=false,session=null,busy=false,historical=false,view='gantt',zoom='day',collapsed=new Set,draft=null,dirty=false,stateAt='',previousAt='';
 const privateTitles={'finishing-main':'Отделка и инженерка — ГК, РБЗ, ГЛ'},isPrivate=()=>!!privateTitles[sid];
 const isCombined=()=>live?.settings.flavor==='combined';
 const allowsUnscheduled=()=>isLifts()||!!live?.settings.allowUnscheduled;
@@ -20,13 +20,13 @@ async function paginate(make){const rows=[];for(let off=0;;off+=500){const r=awa
 function setAccess(){const edit=owner&&!historical&&!busy;$('accessStatus').textContent=owner?(historical?'Владелец · исторический просмотр':'Владелец · редактирование'):'Только просмотр · вход не требуется';$('addTask').hidden=$('addBaseline').hidden=!edit;$('login').hidden=!!session;$('logout').hidden=!session;$('saveStatus').textContent=busy?'Сохранение…':'Данные загружены';}
 async function listSchedules(){const list=await response(client.from('gpr_schedules').select('id,title').eq('archived',false).order('sort_order').order('id'));$('scheduleSelect').innerHTML=(isPrivate()&&!list.some(s=>s.id===sid)?`<option value="${esc(sid)}" selected>${esc(privateTitles[sid])} · вход владельца</option>`:'')+list.map(s=>`<option value="${esc(s.id)}" ${s.id===sid?'selected':''}>${esc(s.title)}</option>`).join('');}
 function lockPrivate(){
- owner=false;live=shown=prior=base=null;refreshWorkOptions();versions.clear();revision=0;dirty=false;closeEditor(true);document.body.classList.add('private-locked');$('metrics').innerHTML='';window.GPR_REPORT.close(document);if($('printDialog').open)$('printDialog').close();$('baselineSelect').replaceChildren();$('finishingFilters')?.remove();$('workspace').innerHTML='<div class="m-empty">График доступен владельцу после входа. Используйте кнопку «Войти для редактирования».</div>';setAccess();$('accessStatus').textContent='Закрытый график · требуется вход';
+ owner=false;live=shown=prior=base=null;loadedBaselineId='';baseVersion=null;refreshWorkOptions();versions.clear();revision=0;dirty=false;closeEditor(true);document.body.classList.add('private-locked');$('metrics').innerHTML='';window.GPR_REPORT.close(document);if($('printDialog').open)$('printDialog').close();$('baselineSelect').replaceChildren();$('finishingFilters')?.remove();$('workspace').innerHTML='<div class="m-empty">График доступен владельцу после входа. Используйте кнопку «Войти для редактирования».</div>';setAccess();$('accessStatus').textContent='Закрытый график · требуется вход';
 }
-async function load(){if(busy)return;if(dirty&&!confirm('Закрыть несохранённые изменения карточки?'))return;clearError();closeEditor(true);const firstAuth=await client.auth.getSession();if(firstAuth.error)throw firstAuth.error;session=firstAuth.data.session;await listSchedules();const rows=await paginate(()=>client.from('gpr_items').select('kind,id,data,version').eq('schedule_id',sid).or('kind.neq.meta,id.in.(settings,revision)').order('kind').order('id'));
+async function load(selectedBaseline){if(busy)return;if(dirty&&!confirm('Закрыть несохранённые изменения карточки?'))return;clearError();closeEditor(true);const firstAuth=await client.auth.getSession();if(firstAuth.error)throw firstAuth.error;session=firstAuth.data.session;await listSchedules();const rows=await paginate(()=>client.from('gpr_items').select('kind,id,data,version').eq('schedule_id',sid).or('kind.neq.meta,id.in.(settings,revision)').order('kind').order('id'));
  const data={tasks:[],stages:[],settings:{}};versions=new Map;for(const r of rows){versions.set(r.kind+'/'+r.id,r.version);if(r.kind==='task')data.tasks.push(r.data);if(r.kind==='stage')data.stages.push(r.data);if(r.id==='settings'&&r.kind==='meta')data.settings=r.data;if(r.id==='revision'&&r.kind==='meta')revision=r.version;}
  if(!rows.length&&isPrivate()){lockPrivate();throw Error('Войдите под аккаунтом владельца: график закрыт на время интеграции и тестирования.');}
  if(data.settings.profile!=='mockup')throw Error('Этот график открывается в основном интерфейсе.');C.validate(data);live=data;const auth=await client.auth.getSession();if(auth.error)throw auth.error;session=auth.data.session;owner=(await response(client.rpc('gpr_role',{p_schedule:sid})))==='owner';
- await Promise.all([listSchedules(),loadBaselines()]);$('title').textContent=data.settings.title;
+ await Promise.all([listSchedules(),loadBaselines(selectedBaseline)]);$('title').textContent=data.settings.title;
  document.title=data.settings.title+' · ГПР';document.body.classList.toggle('mockup-profile',sid==='mockup-block2');document.body.classList.toggle('parking-profile',isParking());document.body.classList.toggle('lifts-profile',isLifts());document.body.classList.remove('private-locked');setupFlavor();$('views').querySelector('[data-view="compare"]').textContent='Срез / динамика';await selectStates();cuts.invalidate();setAccess();}
 let finishingSetup=false;
 let combinedSetup=false;
@@ -40,8 +40,32 @@ function setupFlavor(){
  if(!finishingSetup){$('rowMode').value='flat';live.tasks.filter(t=>t.summary&&t.floor!==undefined).forEach(t=>collapsed.add(t.id));finishingSetup=true;}
 }
 function finishingFields(t,ro){return `<div class="sect">Расположение и раздел</div><div class="g3">${['building','block','floor'].map((k,i)=>field(['Здание','Блок','Этаж'][i],'task-'+k,t[k],'text',ro||!t.summary)).join('')}</div><div class="g2">${field('Раздел','task-category',t.category,'text',ro)}<datalist id="entryCategories">${[...new Set(shown.tasks.map(x=>x.category).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>${field('Номер помещения','task-room',t.room,'text',ro)}</div>${field('Помещение / зона','task-roomName',t.roomName,'text',ro)}${!t.summary?`<label class="chk"><input type="checkbox" id="volumeProgress" ${t.progressMode==='volume'?'checked':''} ${ro?'disabled':''}> Считать готовность по объёму и дневному факту</label>`:''}${(t.importNotes||[]).length?`<div class="warnbox">${t.importNotes.map(esc).join('<br>')}</div>`:''}${field('Длительность из Excel (исходная)','sourceDuration',t.sourceDuration==null?'':Math.ceil(t.sourceDuration),'text',true)}`;}
-async function loadBaselines(selected){const old=selected||$('baselineSelect').value;const rows=await response(client.from('gpr_items').select('id,label:data->>label,at:data->>at').eq('schedule_id',sid).eq('kind','meta').like('id','baseline-%').order('data->>at',{ascending:false}));$('baselineSelect').innerHTML=rows.map(r=>`<option value="${esc(r.id)}">${esc(r.label)} · ${fmt(r.at)}</option>`).join('');if(rows.some(r=>r.id===old))$('baselineSelect').value=old;else if(rows.some(r=>r.id===live?.settings?.initialBaseline))$('baselineSelect').value=live.settings.initialBaseline;else if(rows.some(r=>r.id==='baseline-source'))$('baselineSelect').value='baseline-source';await selectBase();}
-async function selectBase(){const id=$('baselineSelect').value;if(!id){base=null;baseVersion=null;return;}const r=await response(client.from('gpr_items').select('data,version').eq('schedule_id',sid).eq('kind','meta').eq('id',id).single());base=r.data.state;baseVersion=r.version;}
+const baselinePreferenceKey='gpr-baseline:'+sid;
+function rememberBaseline(id){try{localStorage.setItem(baselinePreferenceKey,id);}catch{}}
+async function loadBaselines(selected){
+ const picker=$('baselineSelect'),old=picker.value;
+ let remembered;try{remembered=localStorage.getItem(baselinePreferenceKey);}catch{}
+ const rows=await response(client.from('gpr_items').select('id,label:data->>label,at:data->>at').eq('schedule_id',sid).eq('kind','meta').like('id','baseline-%').order('data->>at',{ascending:false}));
+ const available=new Set(rows.map(r=>r.id));
+ const newestSaved=rows.find(r=>/^baseline-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(r.id))?.id;
+ picker.innerHTML=rows.map(r=>`<option value="${esc(r.id)}">${esc(r.label)} · ${fmt(r.at)}</option>`).join('');
+ picker.value=[selected,old,remembered,newestSaved,live?.settings?.initialBaseline,'baseline-source',rows[0]?.id].find(id=>available.has(id))||'';
+ await selectBase();
+}
+async function selectBase(){
+ const picker=$('baselineSelect'),id=picker.value;
+ if(!id){base=null;baseVersion=null;loadedBaselineId='';return;}
+ try{
+  const r=await response(client.from('gpr_items').select('data,version').eq('schedule_id',sid).eq('kind','meta').eq('id',id).single());
+  if(picker.value!==id)return;
+  base=r.data.state;baseVersion=r.version;loadedBaselineId=id;
+ }catch(e){if(picker.value===id)picker.value=loadedBaselineId;throw e;}
+}
+async function chooseBaseline(id){
+ $('baselineSelect').value=id;
+ await selectBase();
+ if($('baselineSelect').value===id&&loadedBaselineId===id)rememberBaseline(id);
+}
 async function stateOn(day){const r=await response(client.rpc('gpr_cut_state',{p_schedule:sid,p_day:day}));return r.available?{state:r.state,at:r.at}:null;}
 async function selectStates(){clearError();const day=$('reportDate').value;if($('lookAhead').value){$('rangeStart').value=day;$('rangeEnd').value=C.date(C.time(day)+(+$('lookAhead').value-1)*C.DAY);}historical=day<today;let state=null;if(historical)state=await stateOn(day);shown=historical?(state?.state||null):C.copy(live);stateAt=state?.at||'';if(shown)C.rollup(shown);
  const prevDay=view==='history'?$('compareDate').value:'';const earlier=prevDay&&prevDay<day?await stateOn(prevDay):null;prior=earlier?.state||null;previousAt=earlier?.at||'';if(prior)C.rollup(prior,prevDay);
@@ -298,7 +322,7 @@ function addTask(sourceId=null){if(!owner||historical||busy)return;if(dirty&&!co
  if(source&&!source.summary){draft.contractor=source.contractor||'';draft.unit=source.unit||'';draft.type=source.type||'Работы';}else if(isFinishing()){for(const k of ['category','contractor','type']){const v=$('fin-'+k)?.value;if(v&&v!=='__empty')draft[k]=v;}}
  const next=source&&!source.summary?E.next(live.tasks,source):'';draft.order=E.position(live.tasks,draft,next);draft.finish=C.addWork(draft.start,draft.workMinutes,live.settings.calendars[draft.calendar]);dirty=true;editor();$('drawer').classList.add('open');$('taskName').focus();}
 $('addTask').onclick=()=>addTask();
-$('addBaseline').onclick=async()=>{try{if(busy||dirty)throw Error('Сначала сохраните или закройте карточку.');const name=prompt('Название новой базовой версии. Предыдущие версии сохранятся.','Базовый план · '+fmt(today));if(!name?.trim())return;busy=true;setAccess();const r=await response(client.rpc('gpr_mockup_save',{p_schedule:sid,p_revision:revision,p_changes:[],p_baseline_name:name.trim()}));busy=false;await load();await loadBaselines(r.archiveId);render();$('saveStatus').textContent='Новая базовая версия сохранена';}catch(e){busy=false;setAccess();error(e);}};
+$('addBaseline').onclick=async()=>{try{if(busy||dirty)throw Error('Сначала сохраните или закройте карточку.');const name=prompt('Название новой базовой версии. Предыдущие версии сохранятся.','Базовый план · '+fmt(today));if(!name?.trim())return;busy=true;setAccess();const r=await response(client.rpc('gpr_mockup_save',{p_schedule:sid,p_revision:revision,p_changes:[],p_baseline_name:name.trim()}));busy=false;rememberBaseline(r.archiveId);await load(r.archiveId);$('saveStatus').textContent='Новая базовая версия сохранена';}catch(e){busy=false;setAccess();error(e);}};
 function liftPrintName(t){return isLifts()&&!t.summary&&!t.ms?t.name.replace(/\s+(?:Ресторан\s+2\s+единицы|Парнас\s+МГЛ\s+Л5Л6)\s*$/iu,''):t.name;}
 function printZone(t){if(isFinishing())return [({'ГК':'Главный корпус','ГЛ':'Грязелечебница','РБЗ':'Ресторан'}[t.building]||t.building),t.block?'Блок '+t.block:'',t.floor==='-1'?'Подвал':t.floor?'Этаж '+t.floor:'',t.room,t.roomName].filter(Boolean).join(' · ');if(isParking())return ['Многоуровневый паркинг',t.zone,t.floor?'Этаж / № '+t.floor:''].filter(Boolean).join(' · ');return locationLabel(t);}
 function selectionMetricRows(){const bb=baseBy(),saved=collapsed;let rows;try{collapsed=new Set;rows=treeRows(true,false,true).map(({t})=>({...t,baseStart:bb[t.id]?.start,baseFinish:bb[t.id]?.finish,progress:C.progress(t),milestone:t.ms}));}finally{collapsed=saved;}return rows;}
@@ -320,7 +344,7 @@ async function saveCutComment(id,value){
  window.GPR_CUTS.setTaskComment(task,value);
  await commit(next,'Комментарий сохранён',{inline:true});
 }
-const cuts=new window.GPR_CUTS.Controller({client,id:()=>sid,normalize:d=>mockCutRows(d),isParking,updateFilters:refreshWorkOptions,visible:d=>mockCutRows(d,true),metricRows:d=>mockCutRows(d,true,true),canEdit:()=>owner&&!busy,canSeeAdjustments:()=>owner,saveComment:saveCutComment,archiveTasks:id=>taskBatch.archive(id),onBaselineChanged:record=>record.id===$('baselineSelect').value?selectBase():undefined,openTask:id=>openEditor(id),host:$('workspace'),mount:$('views').parentElement,title:()=>W.title(live?.settings.title||'График работ'),baseId:()=>$('baselineSelect').value,blocked:()=>{if(dirty){error(Error('Сначала сохраните или закройте карточку.'));return true;}return false;}});
+const cuts=new window.GPR_CUTS.Controller({client,id:()=>sid,normalize:d=>mockCutRows(d),isParking,updateFilters:refreshWorkOptions,visible:d=>mockCutRows(d,true),metricRows:d=>mockCutRows(d,true,true),canEdit:()=>owner&&!busy,canSeeAdjustments:()=>owner,saveComment:saveCutComment,archiveTasks:id=>taskBatch.archive(id),onBaselineChanged:record=>record.id===$('baselineSelect').value?selectBase():undefined,openTask:id=>openEditor(id),host:$('workspace'),mount:$('views').parentElement,title:()=>W.title(live?.settings.title||'График работ'),baseId:()=>$('baselineSelect').value,onBaseSelected:chooseBaseline,blocked:()=>{if(dirty){error(Error('Сначала сохраните или закройте карточку.'));return true;}return false;}});
 const taskBatch=window.GPR_TASK_BATCH.mount({
  client,id:()=>sid,host:$('workspace'),mount:$('calendarControlRow'),
  canEdit:()=>owner&&!busy&&!historical,
@@ -355,7 +379,7 @@ $('scheduleSelect').onchange=async e=>{
  }catch(e){error(e);}
  finally{select.disabled=false;}
 };
-$('refresh').onclick=()=>inlineEdits.flush().then(()=>load()).catch(error);$('baselineSelect').onchange=()=>selectBase().then(render).catch(error);$('compare').onclick=()=>selectStates().catch(error);for(const id of ['reportDate','compareDate'])$(id).onchange=()=>{if(dirty&&!confirm('Закрыть несохранённые изменения?'))return;closeEditor(true);selectStates().catch(error);};
+$('refresh').onclick=()=>inlineEdits.flush().then(()=>load()).catch(error);$('baselineSelect').onchange=e=>chooseBaseline(e.target.value).then(render).catch(error);$('compare').onclick=()=>selectStates().catch(error);for(const id of ['reportDate','compareDate'])$(id).onchange=()=>{if(dirty&&!confirm('Закрыть несохранённые изменения?'))return;closeEditor(true);selectStates().catch(error);};
 let calendarPeriodTimer;
 function applyCalendarPeriod(){
  if(!calendarPeriod()){$('periodNotice').textContent='Введите обе даты полностью (год из четырёх цифр), начало не позже окончания; период до 730 дней.';return;}
