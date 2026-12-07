@@ -44,3 +44,15 @@ test('Shared Gantt writes status without changing progress, dates or dependencie
  assert.doesNotMatch(ctx.statusCell(task),/<select/);
  await assert.rejects(editor.save({id:'w',field:'status'},'paused'),/недоступна/);
 });
+
+test('Facade dates keep the current range and baseline distinct and calculate the finish shift',()=>{
+ const start=app.indexOf('function facadeDateCells(');
+ const ctx={fmt:n=>n==null?'—':'day '+n};
+ vm.runInNewContext(app.slice(start,app.indexOf('function render(){',start)),ctx);
+ const html=ctx.facadeDateCells(1,12,2,10);
+ assert.match(html,/date-current"><b>Текущий<\/b><span>day 1 — day 12/);
+ assert.match(html,/date-base"><b>База<\/b><span>day 2 — day 10/);
+ assert.match(html,/facade-date-shift late">\+2 дн\./);
+ assert.match(ctx.facadeDateCells(null,8,null,10),/facade-date-shift early">-2 дн\./);
+ assert.match(ctx.facadeDateCells(1,12,null,null),/date-base"><b>База<\/b><span>—/);
+});

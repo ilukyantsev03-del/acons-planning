@@ -3,3 +3,31 @@
 .facade-cut th:first-child{width:var(--name-width,460px)}
 
 .facade-cut th:nth-child(3),.facade-cut th:nth-child(4){border-bottom:3px solid #9ba6b5}.facade-cut th:nth-child(5),.facade-cut th:nth-child(6){border-bottom:3px solid #4d84bb}
+
+.facade-date-stack {
+  display: grid;
+  gap: 1px;
+  flex: 0 0 204px;
+  min-width: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.facade-date-stack > span {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  align-items: center;
+  gap: 5px;
+  padding: 0 5px;
+  border-left: 3px solid;
+  border-radius: 3px;
+  font-size: 11px;
+  line-height: 13px;
+}
+.facade-date-stack b { font-size: 10px; font-weight: 600; }
+.facade-date-stack .date-current { background: #dfeeff; border-color: #3d7dbb; color: #173d69; font-weight: 650; }
+.facade-date-stack .date-base { background: #edf0f4; border-color: #a2aab6; color: #526175; font-weight: 400; }
+:root[data-theme="dark"] .facade-date-stack .date-current { background: #263b52; color: #d5e8ff; }
+:root[data-theme="dark"] .facade-date-stack .date-base { background: #30353e; color: #b9c3d1; }
+.facade-date-shift { flex: 0 0 65px; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+.facade-date-shift.late { color: var(--red); }
+.facade-date-shift.early { color: var(--green); }
