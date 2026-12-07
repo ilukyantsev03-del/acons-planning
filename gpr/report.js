@@ -167,7 +167,7 @@ function calendarArtwork(start,end,o,id){
   if(d.getUTCDay()===0){sundays++;shapes+=`<rect x="${x}" y="0" width="${1000/count}" height="10" fill="#dc2626" fill-opacity=".075"/>`;}
   if(i&&o.showGrid!==false&&(major||o.gridDetail==='day'||o.gridDetail!=='month'&&(o.gridDetail==='week'||(!o.gridDetail||o.gridDetail==='auto')&&count>35?d.getUTCDay()===1:true))){lines++;shapes+=`<line class="report-gridline${major?' report-month-line':''}" x1="${x}" x2="${x}" y1="0" y2="10" stroke="${major?'#8aa0b8':'#ccd7e3'}" stroke-width="${major?.75:.4}"/>`;}
  }
- const offset=(day(o.today)-start)/DAY;if(offset>=0&&offset<count)shapes+=`<line x1="${1000*(offset+.5)/count}" x2="${1000*(offset+.5)/count}" y1="0" y2="10" stroke="#cf3030" stroke-width="1"/>`;
+ const offset=(day(o.today)-start)/DAY;if(offset>=0&&offset<count)shapes+=`<line x1="${1000*(offset+.5)/count}" x2="${1000*(offset+.5)/count}" y1="0" y2="10" stroke="#cf3030" stroke-width=".4mm" vector-effect="non-scaling-stroke"/>`;
  return {lines,sundays,defs:`<svg class="report-calendar-defs" aria-hidden="true" width="0" height="0"><defs><g id="${id}">${shapes}</g></defs></svg>`,cell:`<svg class="report-calendar-art" aria-hidden="true" viewBox="0 0 1000 10" preserveAspectRatio="none"><use href="#${id}"/></svg>`};
 }
 function resourceLabel(t,o){

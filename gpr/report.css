@@ -162,7 +162,7 @@
 .report-mockup .report-fact-day small{display:block;font-size:4.5pt;color:inherit;margin-top:.5mm}
 .report-mockup .report-name .report-zone{white-space:normal;overflow:visible;text-overflow:clip}
 
-.report-today{position:absolute;top:0;bottom:0;border-left:.3mm solid #cf3030;z-index:4;pointer-events:none}
+.report-today{position:absolute;top:0;bottom:0;border-left:.4mm solid #cf3030;transform:translateX(-50%);z-index:4;pointer-events:none}
 /* Shared presentation profile for facade, finishing/engineering, mockup, parking and lifts. */
 .report-page{font-family:Arial,sans-serif;color:#152b43}
 .report-mockup .report-table thead th,.report-mockup .report-table thead .report-current-heading,.report-mockup .report-table thead .report-base-heading{background:#183956!important;color:#fff;font-weight:600}
