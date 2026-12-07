@@ -1,7 +1,7 @@
 -- Atomic writes and dated states for the independent mockup schedule.
 create or replace function public.gpr_mockup_save(p_schedule text, p_revision integer, p_changes jsonb default '[]', p_baseline_name text default null)
 returns jsonb language plpgsql security invoker set search_path = public as $$
-declare c jsonb; n integer; r integer; snap jsonb; task_map jsonb; archive_id text; moment text := to_char(clock_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+declare c jsonb; n integer; r integer; snap jsonb; task_map jsonb; archive_id text; baseline_metadata jsonb; moment text := to_char(clock_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
 begin
  if not coalesce(public.gpr_can_write(p_schedule),false) then raise exception 'Редактирование доступно только владельцу'; end if;
  perform pg_advisory_xact_lock(hashtextextended('gpr-mockup:'||p_schedule,0));
@@ -32,8 +32,18 @@ begin
   union select t->>'id',t->>'parent' from jsonb_array_elements(snap->'tasks')t where t->>'parent' is not null
  ),walk as(select a,b,array[a] path,a=b cycle from edges union all select w.a,e.b,w.path||w.b,e.b=any(w.path||w.b) from walk w join edges e on e.a=w.b where not w.cycle)select 1 from walk where cycle) then raise exception 'Замкнутый круг в связях или группах'; end if;
  update public.gpr_items set data=jsonb_build_object('savedAt',moment) where schedule_id=p_schedule and kind='meta' and id='revision' returning version into r;
- archive_id:=case when p_baseline_name is null then 'state-' else 'baseline-' end||gen_random_uuid()::text;
- insert into public.gpr_items(schedule_id,kind,id,data)values(p_schedule,'meta',archive_id,jsonb_build_object('at',moment,'label',coalesce(nullif(trim(p_baseline_name),''),'Сохранение графика'),'state',snap));
+ archive_id:=case when p_baseline_name is null then 'state-'||gen_random_uuid()::text else 'baseline-current' end;
+ if p_baseline_name is not null then
+  select jsonb_strip_nulls(jsonb_build_object('historyStart',data->'historyStart','deviationConvention',data->'deviationConvention'))
+  into baseline_metadata from public.gpr_items
+  where schedule_id=p_schedule and kind='meta' and id in ('baseline-current',snap->'settings'->>'initialBaseline','baseline-source')
+  order by case when id='baseline-current' then 0 when id=snap->'settings'->>'initialBaseline' then 1 else 2 end
+  limit 1;
+ end if;
+ insert into public.gpr_items(schedule_id,kind,id,data)values(p_schedule,'meta',archive_id,
+  jsonb_build_object('at',moment,'label',coalesce(nullif(trim(p_baseline_name),''),'Сохранение графика'),'state',snap)
+  || coalesce(baseline_metadata,'{}'::jsonb))
+ on conflict (schedule_id,kind,id) do update set data=excluded.data;
  return jsonb_build_object('revision',r,'archiveId',archive_id,'at',moment);
 end $$;
 revoke all on function public.gpr_mockup_save(text,integer,jsonb,text) from public,anon;

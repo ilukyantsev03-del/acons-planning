@@ -6,28 +6,29 @@ test('unscheduled rows stay undated and do not erase group dates',()=>{const d=f
 test('inclusive plan cascade keeps actual dates separate',()=>{const old=fixture();C.rollup(old);const d=C.copy(old);d.tasks[1].dur=4;d.tasks[1].workMinutes=4320;d.tasks[1].finish=C.addWork(d.tasks[1].start,4320,calendar);C.cascade(old,d,'a');assert.equal(d.tasks[1].finish,'2026-11-04T00:00:00');assert.equal(d.tasks[2].start,'2026-11-05T00:00:00');assert.equal(d.tasks[2].finish,'2026-11-06T00:00:00');assert.equal(d.tasks[2].actualStart,'2026-10-30T00:00:00');});
 test('an undated predecessor does not manufacture a date',()=>{const d=fixture();d.tasks[1].preds=[{id:'u',type:'ОН',lag:1}];C.rollup(d);C.validate(d);assert.equal(C.required(d.tasks[1],Object.fromEntries(d.tasks.map(t=>[t.id,t])),d.settings),null);});
 
-test('Saved baselines reopen in one schedule and an explicit older selection is remembered',async()=>{
+test('A schedule uses the latest server baseline regardless of older saved choices',async()=>{
  const fs=require('node:fs'),vm=require('node:vm');
  const js=fs.readFileSync(__dirname+'/mockup.js','utf8');
- const start=js.indexOf('const baselinePreferenceKey'),end=js.indexOf('async function stateOn',start);
- const source='baseline-source',recent='baseline-12345678-1234-4321-8765-123456789abc',records=new Map,selector={value:''};
- const list=[{id:recent,label:'Новая база'},{id:source,label:'Исходный Excel'}];
- const chain={select(){return this;},eq(key,value){if(key==='id')this.id=value;return this;},like(){return this;},order(){return list;},single(){return {data:{state:{id:this.id}},version:1};}};
- function open(schedule){
-  selector.value='';
-  const ctx={sid:schedule,live:{settings:{initialBaseline:source}},base:null,baseVersion:null,loadedBaselineId:'',
-   client:{from:()=>chain},response:async q=>q,$:()=>selector,esc:s=>s,fmt:()=>'',localStorage:{getItem:k=>records.get(k),setItem:(k,v)=>records.set(k,v)}};
-  vm.runInNewContext(js.slice(start,end),ctx);
-  return ctx;
- }
- const lifts=open('lifts-main');
- await lifts.loadBaselines();
+ const start=js.indexOf('async function loadBaselines'),end=js.indexOf('async function stateOn',start);
+ const source='baseline-source',recent='baseline-12345678-1234-4321-8765-123456789abc',active='baseline-current';
+ const list=[{id:recent,label:'Новая база'},{id:source,label:'Исходный Excel'}],selector={value:source};
+ const chain={select(){return this;},eq(key,value){if(key==='id')this.id=value;return this;},like(){return this;},order(){return this;},single(){return {data:{state:{id:this.id}},version:1};},then(resolve){resolve(list);}};
+ const ctx={sid:'lifts-main',live:{settings:{initialBaseline:source}},base:null,baseVersion:null,loadedBaselineId:'',
+  client:{from:()=>chain},response:async q=>q,$:()=>selector,esc:s=>s};
+ vm.runInNewContext(js.slice(start,end),ctx);
+
+ await ctx.loadBaselines();
  assert.equal(selector.value,recent);
- await lifts.chooseBaseline(source);
- await open('lifts-main').loadBaselines();
+ assert.doesNotMatch(selector.innerHTML,/Исходный Excel/);
+
+ list.push({id:active,label:'Действующая база'});
+ await ctx.loadBaselines();
+ assert.equal(selector.value,active);
+ assert.deepEqual(ctx.base,{id:active});
+ assert.doesNotMatch(selector.innerHTML,/Исходный Excel|Новая база/);
+
+ list.splice(0,1);
+ list.pop();
+ await ctx.loadBaselines();
  assert.equal(selector.value,source);
- await open('parking-main').loadBaselines();
- assert.equal(selector.value,recent);
- await lifts.loadBaselines(recent);
- assert.equal(selector.value,recent);
 });

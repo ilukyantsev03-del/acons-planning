@@ -22,11 +22,11 @@ async function listSchedules(){const list=await response(client.from('gpr_schedu
 function lockPrivate(){
  owner=false;live=shown=prior=base=null;loadedBaselineId='';baseVersion=null;refreshWorkOptions();versions.clear();revision=0;dirty=false;closeEditor(true);document.body.classList.add('private-locked');$('metrics').innerHTML='';window.GPR_REPORT.close(document);if($('printDialog').open)$('printDialog').close();$('baselineSelect').replaceChildren();$('finishingFilters')?.remove();$('workspace').innerHTML='<div class="m-empty">График доступен владельцу после входа. Используйте кнопку «Войти для редактирования».</div>';setAccess();$('accessStatus').textContent='Закрытый график · требуется вход';
 }
-async function load(selectedBaseline){if(busy)return;if(dirty&&!confirm('Закрыть несохранённые изменения карточки?'))return;clearError();closeEditor(true);const firstAuth=await client.auth.getSession();if(firstAuth.error)throw firstAuth.error;session=firstAuth.data.session;await listSchedules();const rows=await paginate(()=>client.from('gpr_items').select('kind,id,data,version').eq('schedule_id',sid).or('kind.neq.meta,id.in.(settings,revision)').order('kind').order('id'));
+async function load(){if(busy)return;if(dirty&&!confirm('Закрыть несохранённые изменения карточки?'))return;clearError();closeEditor(true);const firstAuth=await client.auth.getSession();if(firstAuth.error)throw firstAuth.error;session=firstAuth.data.session;await listSchedules();const rows=await paginate(()=>client.from('gpr_items').select('kind,id,data,version').eq('schedule_id',sid).or('kind.neq.meta,id.in.(settings,revision)').order('kind').order('id'));
  const data={tasks:[],stages:[],settings:{}};versions=new Map;for(const r of rows){versions.set(r.kind+'/'+r.id,r.version);if(r.kind==='task')data.tasks.push(r.data);if(r.kind==='stage')data.stages.push(r.data);if(r.id==='settings'&&r.kind==='meta')data.settings=r.data;if(r.id==='revision'&&r.kind==='meta')revision=r.version;}
  if(!rows.length&&isPrivate()){lockPrivate();throw Error('Войдите под аккаунтом владельца: график закрыт на время интеграции и тестирования.');}
  if(data.settings.profile!=='mockup')throw Error('Этот график открывается в основном интерфейсе.');C.validate(data);live=data;const auth=await client.auth.getSession();if(auth.error)throw auth.error;session=auth.data.session;owner=(await response(client.rpc('gpr_role',{p_schedule:sid})))==='owner';
- await Promise.all([listSchedules(),loadBaselines(selectedBaseline)]);$('title').textContent=data.settings.title;
+ await Promise.all([listSchedules(),loadBaselines()]);$('title').textContent=data.settings.title;
  document.title=data.settings.title+' · ГПР';document.body.classList.toggle('mockup-profile',sid==='mockup-block2');document.body.classList.toggle('parking-profile',isParking());document.body.classList.toggle('lifts-profile',isLifts());document.body.classList.remove('private-locked');setupFlavor();$('views').querySelector('[data-view="compare"]').textContent='Срез / динамика';await selectStates();cuts.invalidate();setAccess();}
 let finishingSetup=false;
 let combinedSetup=false;
@@ -40,16 +40,13 @@ function setupFlavor(){
  if(!finishingSetup){$('rowMode').value='flat';live.tasks.filter(t=>t.summary&&t.floor!==undefined).forEach(t=>collapsed.add(t.id));finishingSetup=true;}
 }
 function finishingFields(t,ro){return `<div class="sect">Расположение и раздел</div><div class="g3">${['building','block','floor'].map((k,i)=>field(['Здание','Блок','Этаж'][i],'task-'+k,t[k],'text',ro||!t.summary)).join('')}</div><div class="g2">${field('Раздел','task-category',t.category,'text',ro)}<datalist id="entryCategories">${[...new Set(shown.tasks.map(x=>x.category).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>${field('Номер помещения','task-room',t.room,'text',ro)}</div>${field('Помещение / зона','task-roomName',t.roomName,'text',ro)}${!t.summary?`<label class="chk"><input type="checkbox" id="volumeProgress" ${t.progressMode==='volume'?'checked':''} ${ro?'disabled':''}> Считать готовность по объёму и дневному факту</label>`:''}${(t.importNotes||[]).length?`<div class="warnbox">${t.importNotes.map(esc).join('<br>')}</div>`:''}${field('Длительность из Excel (исходная)','sourceDuration',t.sourceDuration==null?'':Math.ceil(t.sourceDuration),'text',true)}`;}
-const baselinePreferenceKey='gpr-baseline:'+sid;
-function rememberBaseline(id){try{localStorage.setItem(baselinePreferenceKey,id);}catch{}}
-async function loadBaselines(selected){
- const picker=$('baselineSelect'),old=picker.value;
- let remembered;try{remembered=localStorage.getItem(baselinePreferenceKey);}catch{}
- const rows=await response(client.from('gpr_items').select('id,label:data->>label,at:data->>at').eq('schedule_id',sid).eq('kind','meta').like('id','baseline-%').order('data->>at',{ascending:false}));
- const available=new Set(rows.map(r=>r.id));
- const newestSaved=rows.find(r=>/^baseline-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(r.id))?.id;
- picker.innerHTML=rows.map(r=>`<option value="${esc(r.id)}">${esc(r.label)} · ${fmt(r.at)}</option>`).join('');
- picker.value=[selected,old,remembered,newestSaved,live?.settings?.initialBaseline,'baseline-source',rows[0]?.id].find(id=>available.has(id))||'';
+async function loadBaselines(){
+ const picker=$('baselineSelect');
+ const rows=await response(client.from('gpr_items').select('id,label:data->>label,at:data->>at').eq('schedule_id',sid).eq('kind','meta').like('id','baseline-%').order('data->>at',{ascending:false,nullsFirst:false}).order('id'));
+ const newestSaved=rows.find(r=>/^baseline-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(r.id));
+ const active=rows.find(r=>r.id==='baseline-current')||newestSaved||rows.find(r=>r.id===live?.settings?.initialBaseline)||rows.find(r=>r.id==='baseline-source')||rows[0];
+ picker.innerHTML=active?`<option value="${esc(active.id)}">${esc(active.label||'Базовый план')}</option>`:'';
+ picker.value=active?.id||'';
  await selectBase();
 }
 async function selectBase(){
@@ -61,19 +58,14 @@ async function selectBase(){
   base=r.data.state;baseVersion=r.version;loadedBaselineId=id;
  }catch(e){if(picker.value===id)picker.value=loadedBaselineId;throw e;}
 }
-async function chooseBaseline(id){
- $('baselineSelect').value=id;
- await selectBase();
- if($('baselineSelect').value===id&&loadedBaselineId===id)rememberBaseline(id);
-}
 async function stateOn(day){const r=await response(client.rpc('gpr_cut_state',{p_schedule:sid,p_day:day}));return r.available?{state:r.state,at:r.at}:null;}
 async function selectStates(){clearError();const day=$('reportDate').value;if($('lookAhead').value){$('rangeStart').value=day;$('rangeEnd').value=C.date(C.time(day)+(+$('lookAhead').value-1)*C.DAY);}historical=day<today;let state=null;if(historical)state=await stateOn(day);shown=historical?(state?.state||null):C.copy(live);stateAt=state?.at||'';if(shown)C.rollup(shown);
  const prevDay=view==='history'?$('compareDate').value:'';const earlier=prevDay&&prevDay<day?await stateOn(prevDay):null;prior=earlier?.state||null;previousAt=earlier?.at||'';if(prior)C.rollup(prior,prevDay);
  $('notice').textContent=!shown?`На выбранную дату сохранённого состояния нет. История начинается с ${fmt(live.settings.historyStart||live.settings.sourceDate)}.`:!prior?`Исходная редакция: ${fmt(live.settings.sourceDate)}. На ${fmt(prevDay)} состояния нет — изменение за период не вычисляется.`:`Сравнение с состоянием на ${fmt(previousAt)} (последнее сохранение к ${fmt(prevDay)}). Изменения без новых сохранений не предполагаются.`;
  if(historical&&state)$('notice').textContent+=` Показан архив на ${fmt(stateAt)}; редактирование доступно для текущего состояния.`;
  if(day>today)$('notice').textContent+=' Будущая дата не является прогнозом готовности: показано последнее текущее состояние.';
- if(isFinishing())$('notice').textContent=!shown?`На ${fmt(day)} сохранённого состояния нет. История начинается с ${fmt(live.settings.historyStart)}.`:`Срез на ${fmt(day)}: ${historical?'сохранённый':'текущий'} график относительно выбранной базы. Базой первой загрузки служит исходный план Excel. ${day>today?'На будущую дату показаны плановые сроки, без прогноза факта.':''}`;
- if(view!=='history'&&shown)$('notice').textContent=`Срез на ${fmt(day)}: ${historical?'сохранённый':'текущий'} график относительно выбранной базы.${historical?' Последнее сохранение: '+fmt(stateAt)+'.':''}`;if(shown)$('notice').textContent+=' Готовность разделов — среднее по всем работам; пустой процент = 0.';setAccess();render();}
+ if(isFinishing())$('notice').textContent=!shown?`На ${fmt(day)} сохранённого состояния нет. История начинается с ${fmt(live.settings.historyStart)}.`:`Срез на ${fmt(day)}: ${historical?'сохранённый':'текущий'} график относительно действующего базового плана. ${day>today?'На будущую дату показаны плановые сроки, без прогноза факта.':''}`;
+ if(view!=='history'&&shown)$('notice').textContent=`Срез на ${fmt(day)}: ${historical?'сохранённый':'текущий'} график относительно действующего базового плана.${historical?' Последнее сохранение: '+fmt(stateAt)+'.':''}`;if(shown)$('notice').textContent+=' Готовность разделов — среднее по всем работам; пустой процент = 0.';setAccess();render();}
 function baseBy(){const by=Object.fromEntries((base?.tasks||[]).map(t=>[t.id,t]));if(isParking()&&shown){const children=new Map;for(const t of shown.tasks){if(!children.has(t.parent))children.set(t.parent,[]);children.get(t.parent).push(t);}const leaves=id=>(children.get(id)||[]).flatMap(t=>t.summary?leaves(t.id):[t]);for(const t of shown.tasks)if(t.summary&&!by[t.id]){const ls=leaves(t.id).map(x=>by[x.id]).filter(Boolean);if(ls.length)by[t.id]={id:t.id,start:ls.map(x=>x.start).sort()[0],finish:ls.map(x=>x.finish).sort().at(-1)};}}return by;}
 const parkingRank=t=>({'Сваи':1,'Земляные работы и анкеры':2,'Монолит':3}[t.section]||4);
 function calendarPeriod(){
@@ -309,7 +301,7 @@ async function commit(next,label,{inline=false}={}){if(!owner||historical)throw 
  }finally{busy=false;setAccess();}
  $('saveStatus').textContent=label||'Сохранено';
 }
-async function fixTaskBaseline(){if(!owner||historical||busy)return;if(dirty)throw Error('Сначала сохраните изменения карточки.');const t=live.tasks.find(x=>x.id===draft.id),baseId=$('baselineSelect').value||live.settings.initialBaseline||'baseline-task-plan';if(!t||t.summary)throw Error('Сначала сохраните отдельную работу.');busy=true;setAccess();try{await E.fixBaseline(client,{schedule:sid,task:t.id,baseline:baseId,taskVersion:versions.get('task/'+t.id),baselineVersion:baseVersion,start:t.start,finish:t.finish});busy=false;closeEditor(true);await load();await loadBaselines(baseId);render();openEditor(t.id);$('saveStatus').textContent='Базовый план зафиксирован только для этой работы';}finally{busy=false;setAccess();}}
+async function fixTaskBaseline(){if(!owner||historical||busy)return;if(dirty)throw Error('Сначала сохраните изменения карточки.');const t=live.tasks.find(x=>x.id===draft.id),baseId=$('baselineSelect').value||live.settings.initialBaseline||'baseline-task-plan';if(!t||t.summary)throw Error('Сначала сохраните отдельную работу.');busy=true;setAccess();try{await E.fixBaseline(client,{schedule:sid,task:t.id,baseline:baseId,taskVersion:versions.get('task/'+t.id),baselineVersion:baseVersion,start:t.start,finish:t.finish});busy=false;closeEditor(true);await load();render();openEditor(t.id);$('saveStatus').textContent='Базовый план зафиксирован только для этой работы';}finally{busy=false;setAccess();}}
 async function saveEditor(){readEditor();const next=C.copy(live),old=next.tasks.find(t=>t.id===draft.id),predChanged=!same(old?.preds,draft.preds);if(old)Object.assign(old,C.copy(draft));else next.tasks.push(C.copy(draft));C.cascade(live,next,draft.id,predChanged);await commit(next,'Изменения и состояние графика сохранены');}
 async function deleteEditor(){readEditor();if(live.tasks.some(t=>t.parent===draft.id))throw Error('Сначала перенесите или удалите вложенные записи.');if(!confirm('Удалить запись и связи с ней? Состояние до удаления останется в истории.'))return;const next=C.copy(live);next.tasks=next.tasks.filter(t=>t.id!==draft.id);for(const t of next.tasks)t.preds=(t.preds||[]).filter(p=>p.id!==draft.id);C.rollup(next);await commit(next,'Запись удалена; история сохранена');}
 function addTask(sourceId=null){if(!owner||historical||busy)return;if(dirty&&!confirm('Закрыть несохранённые изменения?'))return;const source=typeof sourceId==='string'?live.tasks.find(t=>t.id===sourceId):null,max=Math.max(0,...live.tasks.map(t=>Number(t.num)).filter(Number.isFinite)),root=live.tasks.find(t=>!t.parent)?.id||null;
@@ -322,7 +314,7 @@ function addTask(sourceId=null){if(!owner||historical||busy)return;if(dirty&&!co
  if(source&&!source.summary){draft.contractor=source.contractor||'';draft.unit=source.unit||'';draft.type=source.type||'Работы';}else if(isFinishing()){for(const k of ['category','contractor','type']){const v=$('fin-'+k)?.value;if(v&&v!=='__empty')draft[k]=v;}}
  const next=source&&!source.summary?E.next(live.tasks,source):'';draft.order=E.position(live.tasks,draft,next);draft.finish=C.addWork(draft.start,draft.workMinutes,live.settings.calendars[draft.calendar]);dirty=true;editor();$('drawer').classList.add('open');$('taskName').focus();}
 $('addTask').onclick=()=>addTask();
-$('addBaseline').onclick=async()=>{try{if(busy||dirty)throw Error('Сначала сохраните или закройте карточку.');const name=prompt('Название новой базовой версии. Предыдущие версии сохранятся.','Базовый план · '+fmt(today));if(!name?.trim())return;busy=true;setAccess();const r=await response(client.rpc('gpr_mockup_save',{p_schedule:sid,p_revision:revision,p_changes:[],p_baseline_name:name.trim()}));busy=false;rememberBaseline(r.archiveId);await load(r.archiveId);$('saveStatus').textContent='Новая базовая версия сохранена';}catch(e){busy=false;setAccess();error(e);}};
+$('addBaseline').onclick=async()=>{try{if(busy||dirty)throw Error('Сначала сохраните или закройте карточку.');const name=prompt('Заменить базовый план текущими сроками графика. Название плана','Базовый план · '+fmt(today));if(!name?.trim())return;busy=true;setAccess();await response(client.rpc('gpr_mockup_save',{p_schedule:sid,p_revision:revision,p_changes:[],p_baseline_name:name.trim()}));busy=false;await load();$('saveStatus').textContent='Базовый план обновлён';}catch(e){busy=false;setAccess();error(e);}};
 function liftPrintName(t){return isLifts()&&!t.summary&&!t.ms?t.name.replace(/\s+(?:Ресторан\s+2\s+единицы|Парнас\s+МГЛ\s+Л5Л6)\s*$/iu,''):t.name;}
 function printZone(t){if(isFinishing())return [({'ГК':'Главный корпус','ГЛ':'Грязелечебница','РБЗ':'Ресторан'}[t.building]||t.building),t.block?'Блок '+t.block:'',t.floor==='-1'?'Подвал':t.floor?'Этаж '+t.floor:'',t.room,t.roomName].filter(Boolean).join(' · ');if(isParking())return ['Многоуровневый паркинг',t.zone,t.floor?'Этаж / № '+t.floor:''].filter(Boolean).join(' · ');return locationLabel(t);}
 function selectionMetricRows(){const bb=baseBy(),saved=collapsed;let rows;try{collapsed=new Set;rows=treeRows(true,false,true).map(({t})=>({...t,baseStart:bb[t.id]?.start,baseFinish:bb[t.id]?.finish,progress:C.progress(t),milestone:t.ms}));}finally{collapsed=saved;}return rows;}
@@ -344,7 +336,7 @@ async function saveCutComment(id,value){
  window.GPR_CUTS.setTaskComment(task,value);
  await commit(next,'Комментарий сохранён',{inline:true});
 }
-const cuts=new window.GPR_CUTS.Controller({client,id:()=>sid,normalize:d=>mockCutRows(d),isParking,updateFilters:refreshWorkOptions,visible:d=>mockCutRows(d,true),metricRows:d=>mockCutRows(d,true,true),canEdit:()=>owner&&!busy,canSeeAdjustments:()=>owner,saveComment:saveCutComment,archiveTasks:id=>taskBatch.archive(id),onBaselineChanged:record=>record.id===$('baselineSelect').value?selectBase():undefined,openTask:id=>openEditor(id),host:$('workspace'),mount:$('views').parentElement,title:()=>W.title(live?.settings.title||'График работ'),baseId:()=>$('baselineSelect').value,onBaseSelected:chooseBaseline,blocked:()=>{if(dirty){error(Error('Сначала сохраните или закройте карточку.'));return true;}return false;}});
+const cuts=new window.GPR_CUTS.Controller({client,id:()=>sid,normalize:d=>mockCutRows(d),isParking,updateFilters:refreshWorkOptions,visible:d=>mockCutRows(d,true),metricRows:d=>mockCutRows(d,true,true),canEdit:()=>owner&&!busy,canSeeAdjustments:()=>owner,saveComment:saveCutComment,archiveTasks:id=>taskBatch.archive(id),onBaselineChanged:record=>record.id===$('baselineSelect').value?selectBase():undefined,openTask:id=>openEditor(id),host:$('workspace'),mount:$('views').parentElement,title:()=>W.title(live?.settings.title||'График работ'),baseId:async()=>{await loadBaselines();return $('baselineSelect').value;},blocked:()=>{if(dirty){error(Error('Сначала сохраните или закройте карточку.'));return true;}return false;}});
 const taskBatch=window.GPR_TASK_BATCH.mount({
  client,id:()=>sid,host:$('workspace'),mount:$('calendarControlRow'),
  canEdit:()=>owner&&!busy&&!historical,
@@ -379,7 +371,7 @@ $('scheduleSelect').onchange=async e=>{
  }catch(e){error(e);}
  finally{select.disabled=false;}
 };
-$('refresh').onclick=()=>inlineEdits.flush().then(()=>load()).catch(error);$('baselineSelect').onchange=e=>chooseBaseline(e.target.value).then(render).catch(error);$('compare').onclick=()=>selectStates().catch(error);for(const id of ['reportDate','compareDate'])$(id).onchange=()=>{if(dirty&&!confirm('Закрыть несохранённые изменения?'))return;closeEditor(true);selectStates().catch(error);};
+$('refresh').onclick=()=>inlineEdits.flush().then(()=>load()).catch(error);$('compare').onclick=()=>selectStates().catch(error);for(const id of ['reportDate','compareDate'])$(id).onchange=()=>{if(dirty&&!confirm('Закрыть несохранённые изменения?'))return;closeEditor(true);selectStates().catch(error);};
 let calendarPeriodTimer;
 function applyCalendarPeriod(){
  if(!calendarPeriod()){$('periodNotice').textContent='Введите обе даты полностью (год из четырёх цифр), начало не позже окончания; период до 730 дней.';return;}
