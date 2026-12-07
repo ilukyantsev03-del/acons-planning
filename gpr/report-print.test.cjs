@@ -230,3 +230,12 @@ test('Calendar work covers the displayed finish date inclusive',()=>{
  assert.equal(R.calendarSpan('2026-12-20',null),null);
  assert.equal(R.calendarSpan('2026-12-20','2026-12-19'),null);
 });
+
+test('Dense cuts use a small share of remaining space even close to the page budget',()=>{
+ const rows=Array(37).fill(5),groups=6,table=260,budget=265,unit=1;
+ const {growth,gap}=R.autoSpacing(rows,groups,table,budget,unit,true);
+ assert(growth>0&&growth<.03);
+ assert(gap>0&&gap<1);
+ assert(rows.reduce((total,row)=>total+row*growth,0)+gap*groups<=5*.85);
+ assert.deepEqual(R.autoSpacing(rows,groups,265,265,unit,true),{growth:0,gap:0});
+});

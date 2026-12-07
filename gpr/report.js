@@ -255,12 +255,18 @@ function drawLinks(document){
   wrap.appendChild(layer);
  }
 }
-function autoSpacing(heights,groupCount,tableHeight,budget,unit){
+const CUT_ROW_AIR=.025,CUT_GROUP_GAP_MM=.65;
+function autoSpacing(heights,groupCount,tableHeight,budget,unit,denseCut=false){
  const spare=Math.max(0,budget-tableHeight),density=Math.min(1,Math.max(0,(spare/budget-.12)/.35));
- const growth=.30*density,gap=3*unit*density;
+ const minGrowth=denseCut?CUT_ROW_AIR:0,minGap=denseCut?CUT_GROUP_GAP_MM:0;
+ const growth=minGrowth+(.30-minGrowth)*density,gap=(minGap+(3-minGap)*density)*unit;
  const requested=heights.reduce((n,h)=>n+h*growth,0)+gap*groupCount;
- const scale=requested>0?Math.min(1,spare*.5/requested):0;
+ const scale=requested>0?Math.min(1,spare*(denseCut?.85:.5)/requested):0;
  return {growth:growth*scale,gap:gap*scale};
+}
+function groupStarts(body){
+ return [...body.querySelectorAll('tbody tr.report-group')].filter(row=>
+  row.previousElementSibling&&!row.previousElementSibling.classList.contains('report-group'));
 }
 function clearAutoSpacing(root){
  root.classList.remove('report-auto-spacing');
@@ -268,14 +274,10 @@ function clearAutoSpacing(root){
 }
 function applyAutoSpacing(root,records){
  const layouts=records.map(({page,body,budget,unit})=>{
-  const rows=[...body.querySelectorAll('tbody tr')],work=[],groups=[];
-  rows.forEach((tr,i)=>{
-   if(!tr.classList.contains('report-group'))work.push(tr);
-   else if(i>0&&!rows[i-1].classList.contains('report-group'))groups.push(tr);
-  });
+  const work=[...body.querySelectorAll('tbody tr:not(.report-group)')],groups=groupStarts(body);
   const heights=work.map(tr=>tr.getBoundingClientRect().height);
   const zoom=body.getBoundingClientRect().width/body.offsetWidth||1;
-  return {page,work,groups,heights,zoom,...autoSpacing(heights,groups.length,body.getBoundingClientRect().height,Math.max(budget,1),unit)};
+  return {page,work,groups,heights,zoom,...autoSpacing(heights,groups.length,body.getBoundingClientRect().height,Math.max(budget,1),unit,page.classList.contains('report-dynamics'))};
  });
  for(const {page,work,groups,heights,zoom,growth,gap} of layouts){
   if(growth>0)work.forEach((tr,i)=>tr.style.setProperty('--report-auto-row-height',heights[i]*(1+growth)/zoom+'px'));
@@ -298,12 +300,38 @@ function fitPages(document){const root=document.getElementById('printRoot'),page
  clearAutoSpacing(root);
  for(const page of pages){page.classList.toggle('report-fill-height',fill);page.style.setProperty('--report-fit','1');page.style.removeProperty('--report-row-height');const wrap=page.querySelector('.report-calendar-wrap');if(wrap){
   for(const tr of wrap.querySelectorAll('tbody tr')){tr.style.removeProperty('height');tr.style.removeProperty('--report-auto-row-height');}
-  wrap.style.zoom=page.classList.contains('report-dynamics')?'':'1';wrap.style.width='100%';
+  wrap.style.zoom=page.classList.contains('report-dynamics')?'':'1';wrap.style.removeProperty('--report-fit');wrap.classList.remove('report-fit-cut');wrap.style.width='100%';
  }}
  const records=pages.map(page=>{const body=page.querySelector('.report-calendar-wrap'),unit=page.offsetWidth/(page.dataset.paper==='A4'?277:400),used=['header','.report-meta','footer','.report-metrics','.report-overall-progress','.cut-volume-table','.report-compact-status','.report-subtitle'].reduce((n,k)=>n+(page.querySelector(k)?.getBoundingClientRect().height||0),0);return {page,body,unit,budget:(page.dataset.paper==='A4'?182:265)*unit-used-13*unit,low:page.classList.contains('report-protect-font')?1:0,high:fill?1.6:1,protect:page.classList.contains('report-protect-font')};}).filter(r=>r.body&&r.unit>0);
- if(fit){for(let i=0;i<7;i++){for(const r of records){if(r.protect)continue;r.mid=(r.low+r.high)/2;r.page.style.setProperty('--report-fit',String(r.mid));}for(const r of records){if(r.protect)continue;if(r.body.getBoundingClientRect().height<=r.budget)r.low=r.mid;else r.high=r.mid;}}}
+ const setScale=(record,scale)=>{
+  record.page.style.setProperty('--report-fit',String(scale));
+  if(fit&&record.page.classList.contains('report-dynamics')){
+   const manual=Number(record.page.style.getPropertyValue('--cut-print-scale'))||1;
+   record.body.classList.add('report-fit-cut');
+   record.body.style.setProperty('--report-fit','1');
+   record.body.style.zoom=String(manual*Math.max(.1,scale));
+  }
+ };
+ if(fit){
+  const denseSpacing=!fill&&root.dataset.autoSpacing!=='0';
+  for(const r of records){
+   r.groups=denseSpacing&&r.page.classList.contains('report-dynamics')?groupStarts(r.body).length:0;
+   r.reserve=denseSpacing&&r.page.classList.contains('report-dynamics');
+  }
+  const fits=r=>{
+   const height=r.body.getBoundingClientRect().height;
+   const air=r.reserve?height*CUT_ROW_AIR+Math.min(r.groups*CUT_GROUP_GAP_MM*r.unit,height*.04):0;
+   return height+air<=r.budget;
+  };
+  if(!fill)for(const r of records)if(fits(r)){r.low=1;r.protect=true;}
+  for(let i=0;i<7;i++){
+   for(const r of records){if(r.protect)continue;r.mid=(r.low+r.high)/2;setScale(r,r.mid);}
+   for(const r of records){if(r.protect)continue;if(fits(r))r.low=r.mid;else r.high=r.mid;}
+  }
+ }
+
  const common=fit&&records.length?Math.min(...records.map(r=>r.low)):1;
- for(const r of records){r.page.style.setProperty('--report-fit',String(common));r.page.dataset.textScale=Math.round(common*100)+'%';}
+ for(const r of records){setScale(r,common);r.page.dataset.textScale=Math.round(common*100)+'%';}
  const spacing=fill?records.map(r=>{const rows=[...r.body.querySelectorAll('tbody tr')],height=r.body.getBoundingClientRect().height,extra=Math.max(0,(r.budget-height-r.unit)/Math.max(1,rows.length));return {...r,rows:rows.map(tr=>({tr,height:tr.getBoundingClientRect().height})),extra};}):[];
  for(const r of spacing)for(const row of r.rows)row.tr.style.height=Math.max(row.height,Math.min(18*r.unit,row.height+r.extra))/r.unit+'mm';
  if(!fill&&root.dataset.autoSpacing!=='0')applyAutoSpacing(root,records);
@@ -331,14 +359,12 @@ function preview(document,rows,options){
   const output=document.getElementById('reportCutScaleValue');
   cutScale.oninput=()=>{output.textContent=cutScale.value+'%';};
   cutScale.onchange=()=>{
-   Object.assign(options,{cutPrintScale:+cutScale.value,layout:'readable',targetPages:0,fillHeight:false,autoSpacing:spacingToggle.checked});
-   const actions=root.querySelector('.report-actions');
-   prepare(document,rows,options);
-   root.prepend(actions);
-   pages=rootWindow().GPR_CUTS.repaginate(document,rows,options);
-   actions.querySelector('b').textContent='Предпросмотр · '+(options.paper||'A3')+' · Листов: '+pages;
+   options.cutPrintScale=+cutScale.value;
+   pages=prepare(document,rows,options,true);
+   if(options.layout!=='fit')pages=rootWindow().GPR_CUTS.repaginate(document,rows,options);
+   root.querySelector('.report-actions>b').textContent='Предпросмотр · '+(options.paper||'A3')+' · Листов: '+pages;
    fitPages(document);
-   actions.querySelector('.report-preview-info').textContent='Число листов подбирается по масштабу среза';
+   sizeInfo();
   };
  }
  const applyWidth=()=>{
