@@ -370,3 +370,7 @@
  overflow-wrap:anywhere;
  text-align:left;
 }
+
+#printRoot.report-auto-spacing .report-table tbody tr[style*="--report-auto-row-height"]{height:var(--report-auto-row-height)}
+#printRoot.report-auto-spacing .report-table .report-auto-group-start>td,
+#printRoot.report-auto-spacing .report-table .report-auto-group-start>th{border-top:var(--report-auto-group-gap) solid white!important}

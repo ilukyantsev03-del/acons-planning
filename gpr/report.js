@@ -38,6 +38,7 @@ function readableMockupPlan(rows,start,end,paper,span,o){
  const days=span||Math.round((b-a)/DAY)+1,pages=[];for(let d=a;d<=b;d+=days*DAY)for(const rs of chunks){const parts=new Set(rs.filter(t=>!t.summary).map(t=>mockupPart(t,by))),subtitle=parts.size>1?'Поставки, общие работы и номера':parts.has('rooms')?'Номера и коридор':'Поставки, мебель и фасадные работы';pages.push({start:d,end:Math.min(b,d+(days-1)*DAY),rows:rs,subtitle:isCombinedPrint(o)?'':subtitle});}return markContinuations(pages);
 }
 function repaginateMockup(document,rows,o){
+ document.getElementById('printRoot').classList.remove('report-auto-spacing');
  const root=document.getElementById('printRoot');if(!isReadableMockup(o)||o.layout==='fit')return root.querySelectorAll('.report-page').length;
  let count=0;
  for(let pass=0;pass<3;pass++){
@@ -247,10 +248,38 @@ function drawLinks(document){
   wrap.appendChild(layer);
  }
 }
+function autoSpacing(heights,groupCount,tableHeight,budget,unit){
+ const spare=Math.max(0,budget-tableHeight),density=Math.min(1,Math.max(0,(spare/budget-.12)/.35));
+ const growth=.30*density,gap=3*unit*density;
+ const requested=heights.reduce((n,h)=>n+h*growth,0)+gap*groupCount;
+ const scale=requested>0?Math.min(1,spare*.5/requested):0;
+ return {growth:growth*scale,gap:gap*scale};
+}
+function applyAutoSpacing(root,records){
+ const layouts=records.map(({page,body,budget,unit})=>{
+  const rows=[...body.querySelectorAll('tbody tr')],work=[],groups=[];
+  rows.forEach((tr,i)=>{
+   if(!tr.classList.contains('report-group'))work.push(tr);
+   else if(i>0&&!rows[i-1].classList.contains('report-group'))groups.push(tr);
+  });
+  const heights=work.map(tr=>tr.getBoundingClientRect().height);
+  const zoom=body.getBoundingClientRect().width/body.offsetWidth||1;
+  return {page,work,groups,heights,zoom,...autoSpacing(heights,groups.length,body.getBoundingClientRect().height,Math.max(budget,1),unit)};
+ });
+ for(const {page,work,groups,heights,zoom,growth,gap} of layouts){
+  if(growth>0)work.forEach((tr,i)=>tr.style.setProperty('--report-auto-row-height',heights[i]*(1+growth)/zoom+'px'));
+  if(gap>0){
+   page.style.setProperty('--report-auto-group-gap',gap/zoom+'px');
+   groups.forEach(tr=>tr.classList.add('report-auto-group-start'));
+  }
+ }
+ root.classList.add('report-auto-spacing');
+}
 function fitPages(document){const root=document.getElementById('printRoot'),pages=[...root.querySelectorAll('.report-page')];if(!pages.length||root.getClientRects&&!root.getClientRects().length)return;
  const fill=root.dataset.fillHeight==='1',fit=root.dataset.fit==='1';
+ root.classList.remove('report-auto-spacing');
  for(const page of pages){page.classList.toggle('report-fill-height',fill);page.style.setProperty('--report-fit','1');page.style.removeProperty('--report-row-height');const wrap=page.querySelector('.report-calendar-wrap');if(wrap){
-  for(const tr of wrap.querySelectorAll('tbody tr'))tr.style.removeProperty('height');
+  for(const tr of wrap.querySelectorAll('tbody tr')){tr.style.removeProperty('height');tr.style.removeProperty('--report-auto-row-height');tr.classList.remove('report-auto-group-start');}
   wrap.style.zoom=page.classList.contains('report-dynamics')?'':'1';wrap.style.width='100%';
  }}
  const records=pages.map(page=>{const body=page.querySelector('.report-calendar-wrap'),unit=page.offsetWidth/(page.dataset.paper==='A4'?277:400),used=['header','.report-meta','footer','.report-metrics','.report-overall-progress','.cut-volume-table','.report-compact-status','.report-subtitle'].reduce((n,k)=>n+(page.querySelector(k)?.getBoundingClientRect().height||0),0);return {page,body,unit,budget:(page.dataset.paper==='A4'?182:265)*unit-used-13*unit,low:page.classList.contains('report-protect-font')?1:0,high:fill?1.6:1,protect:page.classList.contains('report-protect-font')};}).filter(r=>r.body&&r.unit>0);
@@ -259,13 +288,14 @@ function fitPages(document){const root=document.getElementById('printRoot'),page
  for(const r of records){r.page.style.setProperty('--report-fit',String(common));r.page.dataset.textScale=Math.round(common*100)+'%';}
  const spacing=fill?records.map(r=>{const rows=[...r.body.querySelectorAll('tbody tr')],height=r.body.getBoundingClientRect().height,extra=Math.max(0,(r.budget-height-r.unit)/Math.max(1,rows.length));return {...r,rows:rows.map(tr=>({tr,height:tr.getBoundingClientRect().height})),extra};}):[];
  for(const r of spacing)for(const row of r.rows)row.tr.style.height=Math.max(row.height,Math.min(18*r.unit,row.height+r.extra))/r.unit+'mm';
+ if(!fill&&root.dataset.autoSpacing!=='0')applyAutoSpacing(root,records);
  const labels=records.map(r=>{const cell=r.page.querySelector('.report-day');return {page:r.page,width:cell?Math.max(...[...r.page.querySelectorAll('.report-day')].map(e=>e.getBoundingClientRect().width)):0};});for(const r of labels)if(r.width)r.page.style.setProperty('--mock-day-font',Math.min(8,Math.max(3.5,r.width/(r.page.dataset.calendarDetail==='day'?2:5)*.75))+'pt');
  fitBarThickness(document);
  fitResourceLabels(root);
 }
 let flushPrintLayout=()=>{};
 function rootWindow(){return typeof window!=='undefined'?window:globalThis;}
-function prepare(document,rows,options,keepToolbar=false){if(isCombinedPrint(options))options.combinedMetricRows=rows.metricRows||rows;options.dependencyRows=rows.dependencyRows||rows;const printable=options.showTaskNumbers!==false||options.showPredecessors||options.showSuccessors||isReadableMockup(options)?dependencyRows(rows,options.dependencyRows):rows;const pages=plan(printable,options.start,options.end,options.paper,options.span,options.mode,options.targetPages,options);if(options.showMetrics||options.showOverallProgress)options.metrics=metrics(rows.metricRows||rows,{...options.metricHistory,asOf:options.today});const root=document.getElementById('printRoot');const markup=html(pages,options);if(keepToolbar)replacePages(root,markup);else root.innerHTML=markup;let style=document.getElementById('printPageStyle');if(!style){style=document.createElement('style');style.id='printPageStyle';document.head.appendChild(style);}style.textContent=`@page{size:${options.paper||'A3'} landscape;margin:10mm}`;document.getElementById('printRoot').dataset.links=options.showLinks?'1':'0';document.getElementById('printRoot').dataset.fit=options.targetPages||options.fillHeight?'1':'0';document.getElementById('printRoot').dataset.fillHeight=options.fillHeight?'1':'0';if(document.getElementById('printRoot').getClientRects?.().length){fitPages(document);drawLinks(document);}return pages.length;}
+function prepare(document,rows,options,keepToolbar=false){if(isCombinedPrint(options))options.combinedMetricRows=rows.metricRows||rows;options.dependencyRows=rows.dependencyRows||rows;const printable=options.showTaskNumbers!==false||options.showPredecessors||options.showSuccessors||isReadableMockup(options)?dependencyRows(rows,options.dependencyRows):rows;const pages=plan(printable,options.start,options.end,options.paper,options.span,options.mode,options.targetPages,options);if(options.showMetrics||options.showOverallProgress)options.metrics=metrics(rows.metricRows||rows,{...options.metricHistory,asOf:options.today});const root=document.getElementById('printRoot');const markup=html(pages,options);if(keepToolbar)replacePages(root,markup);else root.innerHTML=markup;let style=document.getElementById('printPageStyle');if(!style){style=document.createElement('style');style.id='printPageStyle';document.head.appendChild(style);}style.textContent=`@page{size:${options.paper||'A3'} landscape;margin:10mm}`;document.getElementById('printRoot').dataset.links=options.showLinks?'1':'0';document.getElementById('printRoot').dataset.fit=options.targetPages||options.fillHeight?'1':'0';root.dataset.fillHeight=options.fillHeight?'1':'0';root.dataset.autoSpacing=options.autoSpacing===false?'0':'1';if(document.getElementById('printRoot').getClientRects?.().length){fitPages(document);drawLinks(document);}return pages.length;}
 function replacePages(root,markup){
  for(const page of root.querySelectorAll(':scope > .report-page'))page.remove();
  root.insertAdjacentHTML('beforeend',markup);
@@ -273,7 +303,7 @@ function replacePages(root,markup){
 function close(document){document.body.classList.remove('report-preview');document.getElementById('printRoot').replaceChildren();}
 function preview(document,rows,options){
  let pages=prepare(document,rows,options);const root=document.getElementById('printRoot'),ganttMode=!options.mode||options.mode==='gantt',hasGantt=ganttMode&&options.compactWorkNames,width=ganttWidth(options)??timelineColumns(options).at(-1)[1];
- root.insertAdjacentHTML('afterbegin',`<div class="report-actions"><b>Предпросмотр · ${options.paper||'A3'} · Листов: ${pages}</b>${hasGantt?`<label class="report-width-control">Ширина Ганта <input id="reportGanttWidth" type="range" min="20" max="65" step="1" value="${width}" aria-label="Ширина Ганта в предпросмотре"><output id="reportGanttWidthValue" for="reportGanttWidth">${width}%</output></label>`:''}${ganttMode?`<label class="report-width-control"><input type="checkbox" id="reportResourceName" ${options.showResourceName?'checked':''}> Название ресурса</label><label class="report-width-control"><input type="checkbox" id="reportPeople" ${options.showPeople?'checked':''}> Количество людей</label>`:''}${options.finishingGantt?`<label class="report-width-control">Шрифт календаря <input id="reportCalendarFont" type="range" min="6" max="11" step="0.5" value="${finishingCalendarFont(options)}"><output id="reportCalendarFontValue">${finishingCalendarFont(options).toLocaleString('ru-RU')} пт</output></label>`:''}${isReadableMockup(options)?`<label class="report-font-control">Шрифт <select id="reportFontSize" aria-label="Размер шрифта печати">${[9,10,11,12].map(n=>`<option value="${n}" ${n===mockupFontSize(options)?'selected':''}>${n} pt</option>`).join('')}</select></label>`:''}${options.mode==='dynamics'?`<label class="report-width-control">Масштаб среза <input id="reportCutScale" type="range" min="100" max="150" step="5" value="${rootWindow().GPR_CUTS.cutPrintScale(options)}"><output id="reportCutScaleValue" for="reportCutScale">${rootWindow().GPR_CUTS.cutPrintScale(options)}%</output></label>`:''}<label class="report-width-control"><input type="checkbox" id="reportComment" ${(options.mode==='dynamics'?options.cutColumns?.comment!==false:options.showComment)?'checked':''}> Комментарий</label><span class="report-preview-info">В диалоге браузера выберите «Сохранить как PDF»</span><button id="reportPrint" class="btn dark">Печать / Сохранить PDF</button><button id="reportClose" class="btn">Закрыть</button></div>`);
+ root.insertAdjacentHTML('afterbegin',`<div class="report-actions"><b>Предпросмотр · ${options.paper||'A3'} · Листов: ${pages}</b>${hasGantt?`<label class="report-width-control">Ширина Ганта <input id="reportGanttWidth" type="range" min="20" max="65" step="1" value="${width}" aria-label="Ширина Ганта в предпросмотре"><output id="reportGanttWidthValue" for="reportGanttWidth">${width}%</output></label>`:''}${ganttMode?`<label class="report-width-control"><input type="checkbox" id="reportResourceName" ${options.showResourceName?'checked':''}> Название ресурса</label><label class="report-width-control"><input type="checkbox" id="reportPeople" ${options.showPeople?'checked':''}> Количество людей</label>`:''}${options.finishingGantt?`<label class="report-width-control">Шрифт календаря <input id="reportCalendarFont" type="range" min="6" max="11" step="0.5" value="${finishingCalendarFont(options)}"><output id="reportCalendarFontValue">${finishingCalendarFont(options).toLocaleString('ru-RU')} пт</output></label>`:''}${isReadableMockup(options)?`<label class="report-font-control">Шрифт <select id="reportFontSize" aria-label="Размер шрифта печати">${[9,10,11,12].map(n=>`<option value="${n}" ${n===mockupFontSize(options)?'selected':''}>${n} pt</option>`).join('')}</select></label>`:''}${options.mode==='dynamics'?`<label class="report-width-control">Масштаб среза <input id="reportCutScale" type="range" min="100" max="150" step="5" value="${rootWindow().GPR_CUTS.cutPrintScale(options)}"><output id="reportCutScaleValue" for="reportCutScale">${rootWindow().GPR_CUTS.cutPrintScale(options)}%</output></label>`:''}<label class="report-width-control"><input type="checkbox" id="reportAutoSpacing" ${!options.fillHeight&&options.autoSpacing!==false?'checked':''}> Автоотступы</label><label class="report-width-control"><input type="checkbox" id="reportComment" ${(options.mode==='dynamics'?options.cutColumns?.comment!==false:options.showComment)?'checked':''}> Комментарий</label><span class="report-preview-info">В диалоге браузера выберите «Сохранить как PDF»</span><button id="reportPrint" class="btn dark">Печать / Сохранить PDF</button><button id="reportClose" class="btn">Закрыть</button></div>`);
  document.body.classList.add('report-preview');root.style.removeProperty('--print-title-size');root.scrollTop=0;
  const sizeInfo=()=>{if(isReadableMockup(options)&&options.layout!=='fit'){root.querySelector('.report-preview-info').textContent='Шрифт таблицы: '+mockupFontSize(options)+' pt · Читаемый размер сохранён';return;}const sizes=[...root.querySelectorAll('[data-text-scale]')].map(p=>parseInt(p.dataset.textScale));if(sizes.length)root.querySelector('.report-preview-info').textContent='Размер текста: '+Math.min(...sizes)+'% · Сохранить как PDF в диалоге браузера';};
  const slider=document.getElementById('reportGanttWidth'),fontSelect=document.getElementById('reportFontSize');
@@ -283,7 +313,7 @@ function preview(document,rows,options){
   const output=document.getElementById('reportCutScaleValue');
   cutScale.oninput=()=>{output.textContent=cutScale.value+'%';};
   cutScale.onchange=()=>{
-   Object.assign(options,{cutPrintScale:+cutScale.value,layout:'readable',targetPages:0,fillHeight:false});
+   Object.assign(options,{cutPrintScale:+cutScale.value,layout:'readable',targetPages:0,fillHeight:false,autoSpacing:spacingToggle.checked});
    const actions=root.querySelector('.report-actions');
    prepare(document,rows,options);
    root.prepend(actions);
@@ -302,6 +332,15 @@ function preview(document,rows,options){
    for(const col of page.querySelectorAll('col[data-column]'))if(cols.has(col.dataset.column))col.style.width=cols.get(col.dataset.column)+'%';
    const scale=calendarScale(+page.dataset.start,+page.dataset.end,options),todayLine=page.querySelector('.report-days .report-today')?.outerHTML||'';page.querySelector('.report-months').innerHTML=scale.months;page.querySelector('.report-days').innerHTML=scale.days+todayLine;page.dataset.calendarDetail=scale.detail;
   }}if(options.mode==='dynamics'&&options.layout!=='fit'){pages=rootWindow().GPR_CUTS.repaginate(document,rows,options);root.querySelector('.report-actions>b').textContent='Предпросмотр · '+(options.paper||'A3')+' · Листов: '+pages;}if(isReadableMockup(options)&&options.layout!=='fit'){pages=repaginateMockup(document,rows,options);root.querySelector('.report-actions>b').textContent='Предпросмотр · '+(options.paper||'A3')+' · Листов: '+pages;}fitPages(document);drawLinks(document);sizeInfo();
+ };
+ const spacingToggle=document.getElementById('reportAutoSpacing');
+ spacingToggle.onchange=()=>{
+  options.autoSpacing=spacingToggle.checked;
+  if(spacingToggle.checked&&options.fillHeight){
+   options.fillHeight=false;root.dataset.fillHeight='0';root.dataset.fit=options.targetPages?'1':'0';
+  }
+  root.dataset.autoSpacing=spacingToggle.checked?'1':'0';
+  applyWidth();
  };
  for(const [id,key,settingId] of [['reportResourceName','showResourceName','printResourceName'],['reportPeople','showPeople','printPeople'],['reportComment','showComment','printComment']]){
   const toggle=document.getElementById(id);
@@ -357,7 +396,7 @@ if(typeof window!=='undefined'){
   if(document.body.classList.contains('report-preview'))drawLinks(document);
  }));
 }
-root.GPR_REPORT={isCombinedPrint,combinedRows,combinedPlan,combinedPageOptions,markContinuations,isReadableMockup,mockupFontSize,mockupPart,readableMockupPlan,repaginateMockup,barThickness,fittedBarThickness,fitBarThickness,calendarArtwork,ganttWidth,timelineColumns,dependencyColumns,dependencyRows,dependencyCell,dependencyLegend,overallProgressHtml,reportMetricsHtml,refreshGroups,metrics,metricsHtml,progressValue,sectionRows,finishingRows,calendarScale,overlaps,filterRows,plan,html,printHeading,prepare,preview,close,replacePages,drawLinks,fitPages};if(typeof module!=='undefined')module.exports=root.GPR_REPORT;
+root.GPR_REPORT={autoSpacing,isCombinedPrint,combinedRows,combinedPlan,combinedPageOptions,markContinuations,isReadableMockup,mockupFontSize,mockupPart,readableMockupPlan,repaginateMockup,barThickness,fittedBarThickness,fitBarThickness,calendarArtwork,ganttWidth,timelineColumns,dependencyColumns,dependencyRows,dependencyCell,dependencyLegend,overallProgressHtml,reportMetricsHtml,refreshGroups,metrics,metricsHtml,progressValue,sectionRows,finishingRows,calendarScale,overlaps,filterRows,plan,html,printHeading,prepare,preview,close,replacePages,drawLinks,fitPages};if(typeof module!=='undefined')module.exports=root.GPR_REPORT;
 })(typeof window!=='undefined'?window:globalThis);
 
 

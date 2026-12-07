@@ -198,3 +198,15 @@ test('A combined cut honors a typed title equal to the schedule title through pa
  controls.querySelector('button').onclick();
  assert.deepEqual(titles(),['Оставшаяся кладка','Инж.здания']);
 });
+
+test('Automatic print spacing is capped on short sheets and tapers on dense sheets',()=>{
+ const short=R.autoSpacing([8,10,8,8],2,75,220,1);
+ assert.equal(short.growth,.3);
+ assert.equal(short.gap,3);
+ const medium=R.autoSpacing(Array(15).fill(10),5,170,220,1);
+ assert(medium.growth>0&&medium.growth<short.growth);
+ assert(medium.gap>0&&medium.gap<short.gap);
+ assert(150*medium.growth+5*medium.gap<=(220-170)/2);
+ assert.deepEqual(R.autoSpacing([8,8],4,215,220,1),{growth:0,gap:0});
+ assert.deepEqual(R.autoSpacing([8,8],4,230,220,1),{growth:0,gap:0});
+});
