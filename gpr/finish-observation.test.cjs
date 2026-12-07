@@ -38,3 +38,25 @@ test('Baseline date edits preserve unrelated rows, links and historic observatio
  assert.equal(flat.links,facade.links);
  assert.throws(()=>C.updateBaselineDates(archived,task,'2026-12-06','2026-12-03'),/базовые даты/);
 });
+
+test('A weekly correction works with both sign conventions and keeps the reason off paper',()=>{
+ const day='2026-11-24',before={finish:'2026-12-05'},after={...row.after,comment:'Рабочий комментарий'};
+ const compare=(sign='finish-minus-plan',edits=[],base='v1')=>C.applyFinishObservation([{...row,before,after,was:4}],null,sign,edits,base,day)[0];
+ const edit={taskId:'a',day,baselineId:'v1',baselineFinish:'2026-12-01',deviation:6,reason:'Сверка с журналом'};
+ assert.equal(compare().change,5);
+ const adjusted=compare('finish-minus-plan',[edit]);
+ assert.equal(adjusted.change,3);
+ assert.equal(adjusted.finishObservation.original,4);
+ assert.equal(adjusted.before,before);
+ assert.equal(adjusted.after,after);
+ assert.equal(compare('plan-minus-finish',[{...edit,deviation:-6}]).change,3);
+ assert.equal(compare('finish-minus-plan',[edit],'v2').was,4);
+ assert.equal(compare('finish-minus-plan',[edit,{...edit,revoked:true}]).was,4);
+ assert.match(C.cutCell(adjusted,'was',{editDeviation:true}),/data-deviation-cut="a"/);
+ const options={paper:'A3',firstDate:day,secondDate:'2026-12-01',showCorrectionNotes:true};
+ const paper=C.reportHtml([{rows:[adjusted]}],options);
+ assert.match(paper,/Рабочий комментарий/);
+ assert.match(paper,/исходно \+4 дн/);
+ assert.doesNotMatch(paper,/Сверка с журналом|data-deviation-cut/);
+ assert.doesNotMatch(C.reportHtml([{rows:[adjusted]}],{...options,cutColumns:{comment:false}}),/Рабочий комментарий/);
+});

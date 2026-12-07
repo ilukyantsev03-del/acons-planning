@@ -11,7 +11,7 @@ class InlineEdits{
   host.addEventListener('focusout',()=>setTimeout(()=>this.refresh(),0));
   host.addEventListener('keydown',e=>{
    const field=this.identify(e.target);
-   if(!field||!['Enter','Escape'].includes(e.key))return;
+   if(!field||e.target.tagName==='SELECT'||!['Enter','Escape'].includes(e.key))return;
    e.preventDefault();
    const key=this.key(field);
    if(e.key==='Escape'){
@@ -90,7 +90,7 @@ class InlineEdits{
   }
  }
  paint(){
-  for(const input of this.host.querySelectorAll('input')){
+  for(const input of this.host.querySelectorAll('input,select')){
    const field=this.identify(input);
    if(!field)continue;
    const entry=this.entries.get(this.key(field));

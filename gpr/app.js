@@ -218,8 +218,7 @@ function groups(list,dates=S,stageMap=stages){
 }
 function pctClass(t){const st=t._m.st;return st==='done'?'ok':st==='over'?'bad':st==='late'?'warn':''}
 function facadeTaskStatus(t){return window.GPR_CUTS.taskStatus({after:{...t,progress:t._m?.pct!=null?t._m.pct*100:undefined}},isoOf(TODAY));}
-function facadeStatusOptions(t){const auto=facadeTaskStatus({...t,status:''}).label,choices=[['','Авто · '+auto],['not_started','Не начато'],['in_progress','В работе'],['paused','Приостановлено'],['completed','Завершено']];if(t.status&&!choices.some(([v])=>v===t.status))choices.push([t.status,t.status]);return choices.map(([v,l])=>`<option value="${esc(v)}" ${(t.status||'')===v?'selected':''}>${esc(l)}</option>`).join('');}
-function facadeStatusCell(t){const st=facadeTaskStatus(t);return `<span class="task-status task-status-${st.kind}">${canWrite?`<select class="statusin" data-id="${esc(t.id)}" aria-label="Статус работы ${esc(t.name)}" title="Статус этой работы">${facadeStatusOptions(t)}</select>`:esc(st.label)}</span>`;}
+function facadeStatusCell(t){const st=facadeTaskStatus(t);return `<span class="task-status task-status-${st.kind}">${canWrite?`<select class="statusin" data-id="${esc(t.id)}" aria-label="Статус работы ${esc(t.name)}" title="Статус этой работы">${window.GPR_CUTS.statusOptions({...t,progress:t._m?.pct!=null?t._m.pct*100:undefined},isoOf(TODAY))}</select>`:esc(st.label)}</span>`;}
 function subtitle(t){
   const parts=[];
   if(ui.group!=='stage') parts.push(stageOf(t)?.short||'');
@@ -358,18 +357,20 @@ gw.addEventListener('click',e=>{
   const lab=e.target.closest('.row[data-id] .lab');
   if(lab){openDrawer(lab.parentElement.dataset.id)}
 });
-gw.addEventListener('change',async e=>{const input=e.target.closest('.statusin');if(!input||!canWrite)return;const value=input.value,id=input.dataset.id;await inlineEdits.flush();if(dirty){toast('Сначала сохраните или закройте карточку.');render();return;}const t=tasks[id];if(!t||!['','not_started','in_progress','paused','completed'].includes(value))return;const next=clone(t);next.status=value;await saveTask(next,'Статус работы сохранён');});
 gw.addEventListener('mouseover',e=>{const b=e.target.closest('.bar,.ms');if(b&&!drag)showTip(e,b.dataset.id)});
 gw.addEventListener('mousemove',e=>{if(tip.style.display==='block')moveTip(e)});
 gw.addEventListener('mouseout',e=>{if(e.target.closest('.bar,.ms'))hideTip()});
 const inlineEdits=new window.GPR_INLINE_EDITS(gw,{
- identify:input=>input.matches?.('input.durin,input.percentin')?{id:input.dataset.id,field:input.classList.contains('durin')?'duration':'percent'}:null,
- read:({id,field})=>field==='duration'?tasks[id]?.dur:tasks[id]?Math.round((tasks[id]._m?.pct||0)*100):'',
+ identify:input=>input.matches?.('input.durin,input.percentin,select.statusin')?{id:input.dataset.id,field:input.classList.contains('statusin')?'status':input.classList.contains('durin')?'duration':'percent'}:null,
+ read:({id,field})=>field==='status'?tasks[id]?.status||'':field==='duration'?tasks[id]?.dur:tasks[id]?Math.round((tasks[id]._m?.pct||0)*100):'',
  save:async ({id,field},value)=>{
   if(!canWrite||!tasks[id])throw Error('Работа недоступна для редактирования.');
   if(dirty)throw Error('Сначала сохраните карточку.');
   const task=clone(tasks[id]),n=Number(value);
-  if(field==='duration'){
+  if(field==='status'){
+   if(!window.GPR_CUTS.validStatus(value))throw Error('Выберите статус из списка.');
+   task.status=value;
+  }else if(field==='duration'){
    if(!Number.isInteger(n)||n<1)throw Error('Введите целое число дней от 1.');
    if(n===task.dur)return;
    task.dur=n;
@@ -509,7 +510,7 @@ function renderDrawer(){
     ${cycles.has(t.id)?'<div class="warnbox">Работа попала в замкнутую цепочку связей — уберите одну из связей.</div>':''}
     <div class="stats" id="dStats"></div>${!isNew&&!ro?Entry.baselineButton(finishOf(t,S[t.id])!=null):''}
     <div class="sect">Работа</div>
-    <div class="f"><label>Название</label><input id="dName" value="${esc(t.name)}"${dis}></div><div class="f"><label>Статус работы</label><select id="dStatus"${dis}>${facadeStatusOptions(t)}</select><small>Можно приостановить отдельную работу. Процент и сроки сохраняются; причину укажите в примечании.</small></div>
+    <div class="f"><label>Название</label><input id="dName" value="${esc(t.name)}"${dis}></div><div class="f"><label>Статус работы</label><select id="dStatus"${dis}>${window.GPR_CUTS.statusOptions({...t,progress:t._m?.pct!=null?t._m.pct*100:undefined},isoOf(TODAY))}</select><small>Можно приостановить отдельную работу. Процент и сроки сохраняются; причину укажите в примечании.</small></div>
     <div class="g2">
       <div class="f"><label>Этап</label><select id="dStage"${dis}>${st.map(s=>`<option value="${s.id}"${s.id===t.stage?' selected':''}>${esc(s.short||s.name)}</option>`).join('')}</select></div>
       <div class="f"><label>Вид работ</label><input id="dType" list="dlTypes" value="${esc(t.type)}"${dis}></div>

@@ -121,3 +121,7 @@ body.cut-view-active .cut-controls [data-cut=notice]{margin:0;padding:8px 10px;b
 .cut-volume-percent-high{--cut-percent-background:#dff3e5;--cut-percent-color:#175c35}
 
 .report-dynamics > *{zoom:var(--cut-print-scale,1)}
+
+.mock-status{text-align:center;font-size:12px}
+.mock-status .statusin{width:100%;padding:4px 2px;font:inherit;color:inherit;border:1px solid var(--line);background:var(--surface);border-radius:4px}
+.cut-deviation-button{font:inherit;color:inherit;background:transparent;border:0;padding:3px 4px;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
