@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Прогноз · LIV Planning</title><link rel="stylesheet" href="forecast.css?v=20261204-title1"><link rel="stylesheet" href="holidays.css?v=1"><link rel="stylesheet" href="print-title.css?v=1"></head>
+<title>Прогноз · LIV Planning</title><link rel="stylesheet" href="forecast.css?v=20261208-print-layout1"><link rel="stylesheet" href="holidays.css?v=1"><link rel="stylesheet" href="print-title.css?v=1"></head>
 <body><main>
 <header><div><a href="index.html">← Графики</a><h1>Прогноз работ</h1></div><div class="actions"><label>Лист <select id="paper"><option>A3</option><option>A4</option></select></label><button id="print" class="primary">Предпросмотр печати</button></div></header>
 <form id="inputs"><div class="fields">
@@ -36,6 +36,8 @@
  <div class="preview-tools">
   <strong id="previewCount" aria-live="polite">Предпросмотр</strong>
   <label>Лист <select id="previewPaper"><option>A3</option><option>A4</option></select></label>
+  <label>Ориентация <select id="previewOrientation"><option value="landscape">Альбомная</option><option value="portrait">Книжная</option></select></label>
+  <label><input id="previewShowGantt" type="checkbox" checked> Показывать Гант</label>
   <label>Раскладка <select id="previewLayout"><option value="auto">На том же листе, если влезает</option><option value="separate">С нового листа</option><option value="none">Не печатать</option></select></label>
   <label>Шрифт <input id="previewFont" type="range" min="75" max="140" step="5" value="100"><output for="previewFont">100%</output></label>
   <label>Строки Ганта <input id="previewRows" type="range" min="75" max="150" step="5" value="100"><output for="previewRows">100%</output></label>
@@ -48,4 +50,4 @@
   <button id="previewClose" type="button">Закрыть</button>
  </div>
  <div id="previewSheets"></div>
-</dialog><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script><script src="forecast-core.js?v=2" defer></script><script src="holidays.js?v=1" defer></script><script src="print-title.js?v=20261207-exact-title1" defer></script><script src="forecast.js?v=20261204-title1" defer></script></body></html>
+</dialog><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script><script src="forecast-core.js?v=2" defer></script><script src="holidays.js?v=1" defer></script><script src="print-title.js?v=20261207-exact-title1" defer></script><script src="forecast.js?v=20261208-print-layout1" defer></script></body></html>

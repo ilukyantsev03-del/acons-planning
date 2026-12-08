@@ -90,7 +90,8 @@
    const c=from+i,value=step.values[c]||'';
    return `<td class="${value?'active':''} ${c>=job.days?'outside':''}">${editable?`<input data-cell="${r},${c}" value="${esc(value)}" aria-label="Этап ${r+1}, день ${c+1}">`:esc(value)}</td>`;
   }).join('')}${editable?`<td><button data-remove="${r}" aria-label="Удалить этап ${r+1}">×</button></td>`:''}</tr>`).join('')}</tbody></table>`;
-  const size=paper.value==='A4'?17:24;
+  const portrait=$('forecastPreview').open&&$('previewOrientation').value==='portrait';
+  const size=portrait?(paper.value==='A4'?12:17):(paper.value==='A4'?17:24);
   $('matrix').innerHTML=heading+`<div class="scroll no-print">${matrix(0,span,true)}</div><div class="only-print">${Array.from({length:Math.ceil(span/size)},(_,i)=>matrix(i*size,Math.min(span,(i+1)*size),false)).join('')}</div>`;
   for(const name of $('matrix').querySelectorAll('[data-name]'))sizeName(name);
  }
@@ -164,7 +165,7 @@
  $('printDetail').onchange=paper.onchange=()=>{if(current)renderMatrix();};
  const preview=$('forecastPreview'),sheets=$('previewSheets'),previewPaper=$('previewPaper'),layout=$('previewLayout');
  const sliders=['previewFont','previewRows','previewDetailRows','previewWidth','previewZoom'].map($);
- const fillGantt=$('previewFillGantt'),fillDetail=$('previewFillDetail');
+ const fillGantt=$('previewFillGantt'),fillDetail=$('previewFillDetail'),orientation=$('previewOrientation'),showGantt=$('previewShowGantt');
  let previewTitle='',previewTitleSize=16;
  function sheetTitle(){
   const title=clone($('reportTitle'));
@@ -178,7 +179,7 @@
   return copy;
  };
  function stretchPage(page){
-  const selector=[fillGantt.checked?'.sheet-gantt .g-row:not(.g-head)':'',fillDetail.checked?'.sheet-detail tbody tr':''].filter(Boolean).join(',');
+  const selector=[fillGantt.checked&&showGantt.checked?'.sheet-gantt .g-row:not(.g-head)':'',fillDetail.checked?'.sheet-detail tbody tr':''].filter(Boolean).join(',');
   if(!selector||!page.lastElementChild)return;
   const rows=[...page.querySelectorAll(selector)];
   if(!rows.length)return;
@@ -201,19 +202,20 @@
   paper.value=previewPaper.value;
   $('printDetail').checked=layout.value!=='none';
   renderMatrix();
-  const a4=paper.value==='A4';
+  const a4=paper.value==='A4',portrait=orientation.value==='portrait';
+  fillGantt.disabled=!showGantt.checked;
   const [font,rows,detailRows,width,zoom]=sliders.map(slider=>{
    slider.nextElementSibling.textContent=slider.value+'%';
    return Number(slider.value);
   });
-  const box={width:a4?277:400,height:a4?189:276};
+  const box=portrait?{width:a4?190:277,height:a4?276:399}:{width:a4?277:400,height:a4?189:276};
   for(const [property,value] of Object.entries({
    '--sheet-width':box.width+'mm','--sheet-height':box.height+'mm',
    '--print-title-size':previewTitleSize+'pt','--print-font':font/100,'--print-rows':rows/100,'--print-detail-rows':detailRows/100,'--print-table-width':width+'%','--preview-zoom':zoom/100
   }))sheets.style.setProperty(property,value);
   let style=$('printSize');
   if(!style){style=document.createElement('style');style.id='printSize';document.head.append(style);}
-  style.textContent='@page{size:'+(a4?'A4':'A3')+' landscape;margin:10mm}';
+  style.textContent='@page{size:'+(a4?'A4':'A3')+' '+(portrait?'portrait':'landscape')+';margin:10mm}';
   sheets.replaceChildren();
   const addPage=()=>{
    const page=document.createElement('article');
@@ -221,18 +223,23 @@
   };
   const full=page=>page.scrollHeight>page.clientHeight+1;
   let page=addPage();
-  const gantt=$('gantt'),ganttHeader=clone(gantt.firstElementChild);
+  const gantt=$('gantt');
+  const copyGanttRow=source=>{
+   const row=clone(source);
+   if(!showGantt.checked)row.lastElementChild.remove();
+   return row;
+  };
   const overview=continued=>{
    page.append(sheetTitle());
    if(!continued){page.append(clone($('assumptions')),clone($('kpis')));if(!$('comparison').hidden)page.append(clone($('comparison')));}
-   const h=document.createElement('h3');h.textContent=continued?'Диаграмма Ганта · продолжение':'Диаграмма Ганта';
+   const h=document.createElement('h3');const label=showGantt.checked?'Диаграмма Ганта':'Сроки позиций';h.textContent=continued?label+' · продолжение':label;
    page.append(h);
-   const host=document.createElement('div');host.className='sheet-gantt';host.append(clone(ganttHeader));page.append(host);
+   const host=document.createElement('div');host.className=showGantt.checked?'sheet-gantt':'sheet-gantt sheet-dates-only';host.append(copyGanttRow(gantt.firstElementChild));page.append(host);
    return host;
   };
   let target=overview(false);
   for(const source of [...gantt.children].slice(1)){
-   const row=clone(source);
+   const row=copyGanttRow(source);
    target.append(row);
    if(full(page)&&target.children.length>2){row.remove();page=addPage();target=overview(true);target.append(row);}
   }
@@ -283,7 +290,7 @@
   zoomSlider.nextElementSibling.textContent=zoomSlider.value+'%';
   sheets.style.setProperty('--preview-zoom',Number(zoomSlider.value)/100);
  };
- previewPaper.onchange=layout.onchange=fillGantt.onchange=fillDetail.onchange=renderPreview;
+ previewPaper.onchange=orientation.onchange=showGantt.onchange=layout.onchange=fillGantt.onchange=fillDetail.onchange=renderPreview;
  $('print').onclick=()=>{
   if(!current)return;
   previewPaper.value=paper.value;

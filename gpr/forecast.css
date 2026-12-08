@@ -109,3 +109,6 @@ th{background:#e5eef7}th:first-child{text-align:left}
  #forecastPreview .forecast-sheet{box-shadow:none;margin:0;break-inside:avoid;break-after:page}
  #forecastPreview .forecast-sheet:last-child{break-after:auto}
 }
+
+.forecast-sheet .sheet-dates-only .g-row { grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, .6fr)); }
+.forecast-sheet .sheet-dates-only .g-row > :last-child { border-right: 0; }

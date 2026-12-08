@@ -239,3 +239,18 @@ test('Dense cuts use a small share of remaining space even close to the page bud
  assert(rows.reduce((total,row)=>total+row*growth,0)+gap*groups<=5*.85);
  assert.deepEqual(R.autoSpacing(rows,groups,265,265,unit,true),{growth:0,gap:0});
 });
+
+test('Table-only printing keeps the dates across the full width and uses one horizontal period',()=>{
+ const {parseHTML}=require('linkedom'),rows=[{...work('without-calendar',0),start:'2026-11-18',finish:'2026-11-20'}];
+ for(const compactWorkNames of [true,false]){
+  const o={...options,mode:'gantt',layout:'fit',compactWorkNames,orientation:'portrait',showGantt:false,dateLayout:'separate'};
+  const pages=R.plan(rows,'2026-11-01','2026-12-01','A3',7,'gantt',1,o);
+  assert.equal(pages.length,1);
+  const {document}=parseHTML(R.html(pages,o));
+  assert.equal(document.querySelector('.report-calendar, .report-grid, .report-calendar-art'),null);
+  assert.match(document.querySelector('.report-current-dates').textContent,/18\.11\./);
+  assert(Math.abs([...document.querySelectorAll('col')].reduce((n,c)=>n+parseFloat(c.style.width),0)-100)<.01);
+ }
+ assert.deepEqual(R.sheetSize('A4','portrait'),{width:190,height:277});
+ assert.deepEqual(R.sheetSize('A3','portrait'),{width:277,height:400});
+});

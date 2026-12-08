@@ -381,3 +381,13 @@
 }
 
 .report-days .report-day-current{font-weight:700;box-shadow:inset 0 -0.5mm #cf3030}
+
+#printRoot[data-orientation=portrait]{--report-portrait-width:277mm;}
+#printRoot[data-orientation=portrait][data-paper=A4]{--report-portrait-width:190mm;}
+@media screen{
+ #printRoot[data-orientation=portrait] .report-page{width:var(--report-portrait-width);}
+}
+@media print{
+ body>#printRoot[data-orientation=portrait][data-paper],
+ #printRoot[data-orientation=portrait] .report-page{width:var(--report-portrait-width)!important;}
+}
