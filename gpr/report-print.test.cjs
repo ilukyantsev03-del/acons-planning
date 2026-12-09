@@ -254,3 +254,24 @@ test('Table-only printing keeps the dates across the full width and uses one hor
  assert.deepEqual(R.sheetSize('A4','portrait'),{width:190,height:277});
  assert.deepEqual(R.sheetSize('A3','portrait'),{width:277,height:400});
 });
+
+test('Printed critical bars and links are optional and percentages stay clear of arrows',()=>{
+ const {parseHTML}=require('linkedom'),critical=require('./critical-path');
+ global.GPR_CRITICAL_PATH=critical;
+ const p={id:'a',type:'ОН',lag:0};
+ const rows=[{...work('a',0),start:'2026-11-18',finish:'2026-11-18',progress:'40%'},
+  {...work('b',1),start:'2026-11-19',finish:'2026-11-20',preds:[p],progress:'30%'}];
+ const pages=[{rows,start:Date.UTC(2026,10,18),end:Date.UTC(2026,10,20)}];
+ const o={...options,mode:'gantt',profile:'mockup-block2',mockupReadable:true,compactWorkNames:true,showLinks:false,showBarProgress:true,showProgress:false,showCriticalPath:true,
+  criticalIds:new Set(['a','b']),criticalLinks:new Set([critical.edgeKey('a','b',p)])};
+ const {document}=parseHTML(R.html(pages,o));
+ assert.equal(document.querySelectorAll('.report-bar.report-critical').length,2);
+ assert.equal(JSON.parse(document.querySelector('.report-deps').textContent)[1].preds[0].critical,true);
+ assert.equal(document.querySelectorAll('.report-bar-progress').length,0);
+ assert.equal(document.querySelector('.report-progress').textContent,'40%');
+
+ const plain=parseHTML(R.html(pages,{...o,showCriticalPath:false})).document;
+ assert.equal(plain.querySelector('.report-critical, .report-deps'),null);
+ assert.equal(plain.querySelectorAll('.report-bar-progress').length,2);
+ delete global.GPR_CRITICAL_PATH;
+});

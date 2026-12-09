@@ -178,7 +178,7 @@
  $('printDetail').onchange=paper.onchange=()=>{if(current)renderMatrix();};
  const preview=$('forecastPreview'),sheets=$('previewSheets'),previewPaper=$('previewPaper'),layout=$('previewLayout');
  const sliders=['previewFont','previewRows','previewDetailRows','previewWidth','previewZoom'].map($);
- const fillGantt=$('previewFillGantt'),fillDetail=$('previewFillDetail'),orientation=$('previewOrientation'),showGantt=$('previewShowGantt');
+ const fillGantt=$('previewFillGantt'),fillDetail=$('previewFillDetail'),orientation=$('previewOrientation'),showGantt=$('previewShowGantt'),printCritical=$('previewCriticalPath');
  let previewTitle='',previewTitleSize=16;
  function sheetTitle(){
   const title=clone($('reportTitle'));
@@ -216,7 +216,7 @@
   $('printDetail').checked=layout.value!=='none';
   renderMatrix();
   const a4=paper.value==='A4',portrait=orientation.value==='portrait';
-  fillGantt.disabled=!showGantt.checked;
+  fillGantt.disabled=printCritical.disabled=!showGantt.checked;
   const [font,rows,detailRows,width,zoom]=sliders.map(slider=>{
    slider.nextElementSibling.textContent=slider.value+'%';
    return Number(slider.value);
@@ -236,10 +236,11 @@
   };
   const full=page=>page.scrollHeight>page.clientHeight+1;
   let page=addPage();
-  const gantt=$('gantt');
+  const gantt=$('gantt'),path=showGantt.checked&&printCritical.checked?forecastPath(read()):null;
   const copyGanttRow=source=>{
    const row=clone(source);
    if(!showGantt.checked)row.lastElementChild.remove();
+   else for(const bar of row.querySelectorAll('[data-job]'))bar.classList.toggle('critical-driving',!!path?.critical.has(Number(bar.dataset.job)));
    return row;
   };
   const overview=continued=>{
@@ -303,10 +304,11 @@
   zoomSlider.nextElementSibling.textContent=zoomSlider.value+'%';
   sheets.style.setProperty('--preview-zoom',Number(zoomSlider.value)/100);
  };
- previewPaper.onchange=orientation.onchange=showGantt.onchange=layout.onchange=fillGantt.onchange=fillDetail.onchange=renderPreview;
+ previewPaper.onchange=orientation.onchange=showGantt.onchange=printCritical.onchange=layout.onchange=fillGantt.onchange=fillDetail.onchange=renderPreview;
  $('print').onclick=()=>{
   if(!current)return;
   previewPaper.value=paper.value;
+  printCritical.checked=forecastCritical.checked;
   if(!$('printDetail').checked)layout.value='none';
   else if(layout.value==='none')layout.value='auto';
   previewTitle=$('reportTitle').textContent;
