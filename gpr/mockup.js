@@ -5,6 +5,30 @@ const fmt=s=>s?C.date(s).slice(8,10)+'.'+C.date(s).slice(5,7)+'.'+C.date(s).slic
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const client=window.supabase.createClient(window.GPR_CONFIG.url,window.GPR_CONFIG.publishableKey,{auth:{storageKey:'gpr-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const sid=new URL(location.href).searchParams.get('schedule')||'mockup-block2';
+const Critical=window.GPR_CRITICAL_PATH;
+const criticalToolbar=Critical.mount($('criticalToolbar'),()=>render(),{openTask:id=>openEditor(id)});
+let mockCritical=null;
+function refreshMockCritical(){
+ const nodes=shown.tasks.filter(t=>!t.hidden).map(t=>({
+  ...t,start:C.time(t.start)/C.DAY,finish:C.time(t.finish)/C.DAY,
+  milestone:!!t.ms,complete:!!t.actualFinish||C.progress(t)>=100
+ }));
+ criticalToolbar.setTargets(nodes);
+ const scheduled=Object.fromEntries(shown.tasks.map(t=>[t.id,t]));
+ const target=criticalToolbar.target(),baselineDate=target?base?.tasks?.find(t=>t.id===target)?.finish:null;
+ mockCritical=Critical.analyse(nodes,{
+  target,deadline:C.time(target?baselineDate:shown.settings.deadline)/C.DAY,
+  gap:(source,successor,p)=>{
+   const sourceTask=scheduled[source.id],task=scheduled[successor.id];
+   const calendar=shown.settings.calendars[task.calendar||shown.settings.defaultCalendar];
+   if(!calendar)return NaN;
+   const workMinutes=Number.isFinite(task.workMinutes)?task.workMinutes:C.workBetween(task.start,task.finish,calendar);
+   const start=C.required({...task,workMinutes,preds:[p],constraintType:null},{[source.id]:sourceTask},shown.settings);
+   return (C.time(task.start)-C.time(start))/C.DAY;
+  }
+ });
+ criticalToolbar.show(mockCritical,!!baselineDate);
+}
 let canCreateSchedules=false,live=null,shown=null,prior=null,base=null,baseVersion=null,loadedBaselineId='',versions=new Map,revision=0,owner=false,session=null,busy=false,historical=false,view='gantt',zoom='day',collapsed=new Set,draft=null,dirty=false,stateAt='',previousAt='';
 const privateTitles={'finishing-main':'Отделка и инженерка — ГК, РБЗ, ГЛ'},isPrivate=()=>!!privateTitles[sid];
 const isCombined=()=>live?.settings.flavor==='combined';
@@ -20,6 +44,7 @@ async function paginate(make){const rows=[];for(let off=0;;off+=500){const r=awa
 function setAccess(){const edit=owner&&!historical&&!busy;$('accessStatus').textContent=owner?(historical?'Владелец · исторический просмотр':'Владелец · редактирование'):'Только просмотр · вход не требуется';$('addTask').hidden=$('addBaseline').hidden=!edit;$('login').hidden=!!session;$('logout').hidden=!session;$('saveStatus').textContent=busy?'Сохранение…':'Данные загружены';}
 async function listSchedules(){const list=await response(client.from('gpr_schedules').select('id,title').eq('archived',false).order('sort_order').order('id'));$('scheduleSelect').innerHTML=(isPrivate()&&!list.some(s=>s.id===sid)?`<option value="${esc(sid)}" selected>${esc(privateTitles[sid])} · вход владельца</option>`:'')+list.map(s=>`<option value="${esc(s.id)}" ${s.id===sid?'selected':''}>${esc(s.title)}</option>`).join('');ScheduleTools.addOption($('scheduleSelect'),canCreateSchedules);}
 function lockPrivate(){
+ $('criticalToolbar').hidden=true;criticalToolbar.clear();mockCritical=null;
  owner=false;live=shown=prior=base=null;loadedBaselineId='';baseVersion=null;refreshWorkOptions();versions.clear();revision=0;dirty=false;closeEditor(true);document.body.classList.add('private-locked');$('metrics').innerHTML='';window.GPR_REPORT.close(document);if($('printDialog').open)$('printDialog').close();$('baselineSelect').replaceChildren();$('finishingFilters')?.remove();$('workspace').innerHTML='<div class="m-empty">График доступен владельцу после входа. Используйте кнопку «Войти для редактирования».</div>';setAccess();$('accessStatus').textContent='Закрытый график · требуется вход';
 }
 async function load(){if(busy)return;if(dirty&&!confirm('Закрыть несохранённые изменения карточки?'))return;clearError();closeEditor(true);const firstAuth=await client.auth.getSession();if(firstAuth.error)throw firstAuth.error;session=firstAuth.data.session;canCreateSchedules=!!session&&await ScheduleTools.canCreate(client);await listSchedules();const rows=await paginate(()=>client.from('gpr_items').select('kind,id,data,version').eq('schedule_id',sid).or('kind.neq.meta,id.in.(settings,revision)').order('kind').order('id'));
@@ -137,8 +162,10 @@ function refreshWorkOptions(tasks=shown?.tasks||[]){
  W.refreshFilters(tasks,{specs,selects,showNames:!isFinish,showContractors:!isFinish,
   visible:workScope(isParking()&&view==='parkingVolumes')});
 }
-function render(){holidays.update();if(cuts.active){cuts.render();return;}refreshWorkOptions();if(shown)renderSelectionMetrics();$('collapse').hidden=$('rowMode').value==='flat'||!!$('lookAhead').value;metrics();const work=$('workspace'),sl=work.scrollLeft,st=work.scrollTop;if(!shown){work.innerHTML='<div class="m-empty">Нет сохранённого состояния на эту дату. Выберите дату не ранее начала истории графика.</div>';return;}
+function render(){holidays.update();$('criticalToolbar').hidden=!shown||cuts.active||view!=='gantt'||W.facts();if(cuts.active){cuts.render();return;}refreshWorkOptions();if(shown)renderSelectionMetrics();$('collapse').hidden=$('rowMode').value==='flat'||!!$('lookAhead').value;metrics();const work=$('workspace'),sl=work.scrollLeft,st=work.scrollTop;if(!shown){work.innerHTML='<div class="m-empty">Нет сохранённого состояния на эту дату. Выберите дату не ранее начала истории графика.</div>';return;}
  const rows=treeRows(),bb=baseBy();if(isParking()&&view==='parkingVolumes'){window.GPR_PARKING_VOLUMES.render(work,{tasks:treeRows(true,false,true).map(r=>r.t),asOf:W.asOf(),progress:t=>C.progress(t),canEdit:owner&&!historical&&!busy,openTask:id=>openEditor(id),saveFact:saveCalendarFact,error});return;}work.classList.remove('parking-analytics');if(W.facts()){W.calendar(work,rows.map(({t})=>({...t,context:locationLabel(t),percentLabel:progressLabel(t)})),$('rangeStart').value,$('rangeEnd').value,owner&&!historical&&!busy,saveCalendarFact);return;}if(view==='compare'){$('workspace').innerHTML=window.GPR_FINISHING.cut(rows,bb,$('reportDate').value,{C,esc,fmt,nf,nameCell,durationCell,percentCell});bindRows();return;}if(view==='history'){renderComparison(rows);return;}
+ refreshMockCritical();
+ const criticalEnabled=criticalToolbar.active();
  const start=C.time($('rangeStart').value),end=C.time($('rangeEnd').value),days=Math.round((end-start)/C.DAY)+1,cell={day:26,week:10,month:4}[zoom];if(!Number.isFinite(days)||days<1||days>730){work.innerHTML='<div class="m-empty">Выберите период от 1 до 730 дней.</div>';return;}const width=days*cell,x=s=>(C.time(s)-start)/C.DAY*cell,ps=new Map((prior?.tasks||[]).map(t=>[t.id,t]));let months='',dayHead='',off='';
  const markerDay=$('reportDate').value||today,cal=shown.settings.calendars[shown.settings.defaultCalendar];for(let d=0;d<days;d++){const n=start+d*C.DAY,dt=new Date(n),label=dt.toLocaleDateString('ru-RU',{month:'short',year:'numeric',timeZone:'UTC'}),iso=C.date(n),ex=(cal.exceptions||[]).find(e=>iso>=e.from&&iso<=e.to),nonwork=ex?!ex.working:!(cal.days[String(dt.getUTCDay()||7)]||[]).length;
  if(d===0||dt.getUTCDate()===1){let nmonth=Date.UTC(dt.getUTCFullYear(),dt.getUTCMonth()+1,1),w=Math.min(days-d,(nmonth-n)/C.DAY)*cell;months+=`<div class="mock-month" style="left:${d*cell}px;width:${w}px">${esc(label)}</div>`;}
@@ -155,10 +182,10 @@ function render(){holidays.update();if(cuts.active){cuts.render();return;}refres
  const band=(t,cls)=>{const range=barRange(t);return range?`<div class="${cls}" style="${barStyle(range)}"></div>`:'';};
  const body=rows.map(({t,depth},index)=>{
  const previous=rows[index-1]?.t,zoneBreak=isParking()&&!t.summary&&t.section==='Земляные работы и анкеры'&&(!previous||previous.summary||previous.parent!==t.parent);
- const range=barRange(t),p=C.progress(t);
- const bar=!range?'':t.ms&&!t.summary?`<div class="mock-diamond" data-open="${esc(t.id)}" style="left:${range.left+cell/2-6.5}px"></div>`:`<div class="mock-bar" data-open="${esc(t.id)}" style="${barStyle(range)}"><div class="done" style="width:${p}%"></div></div>`;
- return `<tr data-id="${esc(t.id)}" data-depth="${depth}" data-section="${esc(t.id.startsWith('parking-section-')?t.id:'')}" class="${zoneBreak?'parking-zone-start':''} ${isFinishing()?window.GPR_FINISHING.rowClass(t):''} ${t.summary?'summary':''} ${!t.parent?'root':''}">${nameCell(t,depth)}${percentCell(t)}${statusCell(t)}${W.quantityCell(t)}${durationCell(t)}<td class="dates"><span class="date-current"><b>Текущий</b><time>${fmt(t.start)} — ${fmt(t.finish)}</time></span><span class="date-base"><b>База</b><time>${bb[t.id]?fmt(bb[t.id].start)+' — '+fmt(bb[t.id].finish):'не задана'}</time></span></td>${shiftCell(t,bb[t.id])}<td class="timeline" style="width:${width}px;--cell:${cell}px">${off}${todayLine}${bb[t.id]?band(bb[t.id],'mock-base'):''}${ps.has(t.id)?band(ps.get(t.id),'mock-prior'):''}${bar}</td></tr>`;}).join('');
- work.innerHTML=`<table class="mock-table" style="width:${(+$('nameWidth').value||460)+110+145+96+232+78+width+(W.quantity()?150:0)}px"><colgroup><col style="width:${+$('nameWidth').value||460}px"><col style="width:110px"><col style="width:145px">${W.quantity()?'<col style="width:150px">':''}<col style="width:96px"><col style="width:232px"><col style="width:78px"><col style="width:${width}px"></colgroup><thead><tr><th>${sid==='mockup-block2'?'№ · ':''}Работа / группа</th><th>Готово</th><th>Статус</th>${W.quantity()?'<th>Выполнено / объём</th>':''}<th title="Длительность по календарю графика">Дней</th><th>Текущие сроки / база</th><th>Сдвиг</th><th class="timeline"><div class="mock-scale" style="width:${width}px">${months}${dayHead}${zoom==='day'?'':todayLine}</div></th></tr></thead><tbody>${body}</tbody></table>`;bindRows();work.scrollLeft=sl;work.scrollTop=st;scheduleLinks();}
+ const range=barRange(t),p=C.progress(t),critical=criticalEnabled&&mockCritical.critical.has(t.id),criticalClass=critical?' critical-driving':'';
+ const bar=!range?'':t.ms&&!t.summary?`<div class="mock-diamond${criticalClass}" data-open="${esc(t.id)}" style="left:${range.left+cell/2-6.5}px"></div>`:`<div class="mock-bar${criticalClass}" data-open="${esc(t.id)}" style="${barStyle(range)}"><div class="done" style="width:${p}%"></div></div>`;
+ return `<tr data-id="${esc(t.id)}" data-depth="${depth}" data-section="${esc(t.id.startsWith('parking-section-')?t.id:'')}" class="${zoneBreak?'parking-zone-start':''} ${isFinishing()?window.GPR_FINISHING.rowClass(t):''} ${t.summary?'summary':''} ${!t.parent?'root':''}">${nameCell(t,depth)}${percentCell(t)}${statusCell(t)}${W.quantityCell(t)}${durationCell(t)}<td class="dates"><span class="date-current"><b>Текущий</b><time>${fmt(t.start)} — ${fmt(t.finish)}</time></span><span class="date-base"><b>База</b><time>${bb[t.id]?fmt(bb[t.id].start)+' — '+fmt(bb[t.id].finish):'не задана'}</time></span></td>${shiftCell(t,bb[t.id])}${criticalEnabled?`<td class="critical-reserve ${critical?'is-critical':''}">${t.summary?'':esc(Critical.reserveLabel(mockCritical.reserve.get(t.id)))}</td>`:''}<td class="timeline" style="width:${width}px;--cell:${cell}px">${off}${todayLine}${bb[t.id]?band(bb[t.id],'mock-base'):''}${ps.has(t.id)?band(ps.get(t.id),'mock-prior'):''}${bar}</td></tr>`;}).join('');
+ work.innerHTML=`<table class="mock-table" style="width:${(+$('nameWidth').value||460)+110+145+96+232+78+(criticalEnabled?76:0)+width+(W.quantity()?150:0)}px"><colgroup><col style="width:${+$('nameWidth').value||460}px"><col style="width:110px"><col style="width:145px">${W.quantity()?'<col style="width:150px">':''}<col style="width:96px"><col style="width:232px"><col style="width:78px">${criticalEnabled?'<col style="width:76px">':''}<col style="width:${width}px"></colgroup><thead><tr><th>${sid==='mockup-block2'?'№ · ':''}Работа / группа</th><th>Готово</th><th>Статус</th>${W.quantity()?'<th>Выполнено / объём</th>':''}<th title="Длительность по календарю графика">Дней</th><th>Текущие сроки / база</th><th>Сдвиг</th>${criticalEnabled?'<th>Резерв пути</th>':''}<th class="timeline"><div class="mock-scale" style="width:${width}px">${months}${dayHead}${zoom==='day'?'':todayLine}</div></th></tr></thead><tbody>${body}</tbody></table>`;bindRows();work.scrollLeft=sl;work.scrollTop=st;scheduleLinks();}
 let linkFrame=0;
 function scheduleLinks(){
  if(linkFrame)cancelAnimationFrame(linkFrame);
@@ -166,15 +193,15 @@ function scheduleLinks(){
 }
 function drawLinks(){
  const work=$('workspace');work.querySelector('.mock-link-clip')?.remove();
- if(!shown||view!=='gantt'||!$('showLinks').checked)return;
+ if(!shown||view!=='gantt'||!($('showLinks').checked||criticalToolbar.active()&&mockCritical?.links.size))return;
  const table=work.querySelector('.mock-table'),cell=table?.querySelector('tbody td.timeline');if(!cell)return;
  const tableRect=table.getBoundingClientRect(),cellRect=cell.getBoundingClientRect(),frame=window.GPR_MOCKUP_LINKS.frame(work.getBoundingClientRect(),tableRect,cellRect,work.scrollLeft,work.scrollTop,work.clientLeft,work.clientTop),origin={left:cellRect.left,top:tableRect.top};
  const nodes=new Map(Array.from(table.querySelectorAll('tr[data-id]')).map(row=>[row.dataset.id,row])),by=Object.fromEntries(shown.tasks.map(t=>[t.id,t]));
  const box=t=>{const bar=nodes.get(t.id)?.querySelector('.mock-bar,.mock-diamond');if(!bar)return null;return {...window.GPR_MOCKUP_LINKS.box(bar.getBoundingClientRect(),origin),startDay:C.time(C.date(t.start))/C.DAY,finishDay:C.time(C.date(t.finish))/C.DAY};};
  const boxes=new Map;for(const id of nodes.keys())boxes.set(id,box(by[id]));let paths='';
- for(const id of nodes.keys()){const t=by[id],target=boxes.get(id);if(!target)continue;for(const p of t.preds||[]){const source=boxes.get(p.id);if(!source)continue;
+ for(const id of nodes.keys()){const t=by[id],target=boxes.get(id);if(!target)continue;for(const p of t.preds||[]){const source=boxes.get(p.id),critical=criticalToolbar.active()&&mockCritical?.links.has(Critical.edgeKey(p.id,id,p));if(!source||!$('showLinks').checked&&!critical)continue;
  const r=window.GPR_MOCKUP_LINKS.route(source,target,p.type,p.lag,{width:frame.width}),from=r.reversed?t:by[p.id],to=r.reversed?by[p.id]:t;
- paths+=`<path class="dependency" data-from="${esc(from.id)}" data-to="${esc(to.id)}" data-from-side="${r.fromSide}" data-to-side="${r.toSide}" d="${r.d}" marker-end="url(#mockArrow)"><title>${esc(from.name)} → ${esc(to.name)} · ${r.type}</title></path>`;
+ paths+=`<path class="dependency${critical?' critical-driving':''}" data-from="${esc(from.id)}" data-to="${esc(to.id)}" data-from-side="${r.fromSide}" data-to-side="${r.toSide}" d="${r.d}" marker-end="url(#mockArrow)"><title>${esc(from.name)} → ${esc(to.name)} · ${r.type}</title></path>`;
  }}
  const clip=document.createElement('div');clip.className='mock-link-clip';Object.assign(clip.style,{left:frame.left+'px',top:frame.top+'px',width:frame.width+'px',height:frame.height+'px'});
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('class','mock-link-layer');svg.setAttribute('width',frame.width);svg.setAttribute('height',frame.height);svg.setAttribute('viewBox',`0 0 ${frame.width} ${frame.height}`);
@@ -402,7 +429,7 @@ $('periodOnly').onchange=applyCalendarPeriod;
 for(const id of ['rowMode','includeOverdue','hideDone','showLinks'])$(id).onchange=render;$('search').oninput=render;
 $('groupFilter').onchange=()=>{W.filterChanged('groupFilter');render();};
 $('views').querySelector('[data-view="history"]').hidden=true;
-$('views').querySelectorAll('button').forEach(b=>b.onclick=async()=>{await inlineEdits.flush();if(dirty){error(Error('Сначала сохраните или закройте карточку.'));return;}view=b.dataset.view;for(const x of $('views').querySelectorAll('button'))x.classList.toggle('on',x===b);if(view==='compare'||view==='history'){historical=false;shown=C.copy(live);refreshWorkOptions();await cuts.activate();}else{cuts.deactivate();await selectStates().catch(error);}});$('zooms').querySelectorAll('button').forEach(b=>b.onclick=()=>{zoom=b.dataset.zoom;$('zooms').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));render();});$('collapse').onclick=()=>{if(cuts.active){cuts.toggleGroups();return;}if(collapsed.size)collapsed.clear();else shown?.tasks.filter(t=>t.summary&&t.parent).forEach(t=>collapsed.add(t.id));$('collapse').textContent=collapsed.size?'Развернуть группы':'Свернуть группы';render();};
+$('views').querySelectorAll('button').forEach(b=>b.onclick=async()=>{await inlineEdits.flush();if(dirty){error(Error('Сначала сохраните или закройте карточку.'));return;}view=b.dataset.view;for(const x of $('views').querySelectorAll('button'))x.classList.toggle('on',x===b);if(view==='compare'||view==='history'){$('criticalToolbar').hidden=true;historical=false;shown=C.copy(live);refreshWorkOptions();await cuts.activate();}else{cuts.deactivate();await selectStates().catch(error);}});$('zooms').querySelectorAll('button').forEach(b=>b.onclick=()=>{zoom=b.dataset.zoom;$('zooms').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));render();});$('collapse').onclick=()=>{if(cuts.active){cuts.toggleGroups();return;}if(collapsed.size)collapsed.clear();else shown?.tasks.filter(t=>t.summary&&t.parent).forEach(t=>collapsed.add(t.id));$('collapse').textContent=collapsed.size?'Развернуть группы':'Свернуть группы';render();};
 $('login').onclick=()=>{$('authError').textContent='';$('authDialog').showModal();};$('authCancel').onclick=()=>{$('authDialog').close();$('password').value='';};$('authForm').onsubmit=async e=>{e.preventDefault();$('authSubmit').disabled=true;try{await response(client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value}));$('password').value='';$('authDialog').close();await load();}catch(e){$('authError').textContent=e.message;}finally{$('authSubmit').disabled=false;}};
 $('logout').onclick=async()=>{if(busy)return;if(dirty&&!confirm('Выйти без сохранения?'))return;await response(client.auth.signOut({scope:'local'}));session=null;if(isPrivate())lockPrivate();closeEditor(true);await load().catch(error);};
 client.auth.onAuthStateChange?.(event=>{

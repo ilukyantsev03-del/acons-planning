@@ -1,0 +1,58 @@
+:root {
+  --critical-path: #b13d4c;
+  --critical-fill: #f0a3ab;
+  --critical-ink: #892b38;
+  --critical-alert: #fff1f2;
+}
+:root[data-theme="dark"] {
+  --critical-path: #fa8c99;
+  --critical-fill: #8e3b4e;
+  --critical-ink: #ffc0c7;
+  --critical-alert: #493039;
+}
+.critical-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 5px 0;
+  color: var(--ink);
+  font-size: 12px;
+}
+.critical-toolbar[hidden],.critical-toolbar [hidden] { display: none; }
+.critical-toggle,.critical-goal,.critical-summary { display: flex; align-items: center; gap: 6px; }
+.critical-toggle { font-weight: 650; }
+.critical-toggle input { accent-color: var(--critical-path); }
+.critical-goal select { max-width: min(45vw, 340px); }
+.critical-summary { flex-wrap: wrap; gap: 5px 12px; }
+.critical-delay { padding: 2px 6px; border-radius: 4px; background: var(--critical-alert); color: var(--critical-ink); }
+.critical-check { position: relative; }
+.critical-check summary { color: var(--orange,#9e5e0a); cursor: pointer; }
+.critical-check ul {
+  position: absolute;
+  z-index: 60;
+  top: 100%;
+  left: 0;
+  width: min(340px, 85vw);
+  max-height: 34vh;
+  overflow: auto;
+  margin: 3px 0;
+  padding: 8px 14px 8px 28px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.mock-table .mock-bar.critical-driving { background: var(--critical-fill); border: 1px solid var(--critical-path); }
+.mock-table .mock-bar.critical-driving .done { background: var(--critical-path); }
+.mock-table .mock-diamond.critical-driving { background: var(--critical-path); }
+.mock-link-layer path.dependency.critical-driving,.links path.dependency.critical-driving { stroke: var(--critical-path); stroke-width: 1.8; }
+.mock-link-layer .arrowhead { fill: context-stroke; }
+.critical-reserve { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); font-size: 11px; }
+.critical-reserve.is-critical { color: var(--critical-ink); font-weight: 650; }
+.lab .critical-reserve,.chead .critical-reserve { flex: 0 0 68px; }
+.lanes .bar.critical-driving { --color: var(--critical-path) !important; }
+.row .bar.crit { background: var(--critical-fill); border-color: var(--critical-path); }
+.row .bar.crit .dn,.row .ms.crit { background: var(--critical-path); }
+.critical-coverage { color: var(--muted); font-size: 11px; }
+.critical-task-link { border: 0; padding: 2px 0; background: transparent; color: inherit; text-decoration: underline; cursor: pointer; text-align: left; }

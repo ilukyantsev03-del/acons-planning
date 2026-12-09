@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Прогноз · LIV Planning</title><link rel="stylesheet" href="forecast.css?v=20261208-print-layout1"><link rel="stylesheet" href="holidays.css?v=1"><link rel="stylesheet" href="print-title.css?v=1"></head>
+<title>Прогноз · LIV Planning</title><link rel="stylesheet" href="forecast.css?v=20261208-print-layout1"><link rel="stylesheet" href="holidays.css?v=1"><link rel="stylesheet" href="print-title.css?v=1"><link rel="stylesheet" href="critical-path.css?v=1"></head>
 <body><main>
 <header><div><a href="index.html">← Графики</a><h1>Прогноз работ</h1></div><div class="actions"><label>Лист <select id="paper"><option>A3</option><option>A4</option></select></label><button id="print" class="primary">Предпросмотр печати</button></div></header>
 <form id="inputs"><div class="fields">
@@ -23,7 +23,7 @@
 <p id="error" role="alert" hidden></p>
 <section class="report" id="report" hidden><h2 id="reportTitle"></h2><p id="assumptions"></p><div id="kpis"></div>
 <table id="comparison" hidden></table>
-<h2>Диаграмма Ганта</h2><div class="actions no-print"><label>Шкала <select id="scale"><option value="fit">Весь период</option><option value="detail">Подробно</option></select></label></div>
+<h2>Диаграмма Ганта</h2><div class="actions no-print"><label>Шкала <select id="scale"><option value="fit">Весь период</option><option value="detail">Подробно</option></select></label> <label class="inline"><input id="forecastCritical" type="checkbox" checked> Критический путь</label></div>
 <div class="scroll"><div id="gantt"></div></div></section>
 <section class="detail" id="detail">
 <h2>Работы внутри позиции</h2><div class="actions no-print"><label>Позиция <select id="job"></select></label>
@@ -50,4 +50,4 @@
   <button id="previewClose" type="button">Закрыть</button>
  </div>
  <div id="previewSheets"></div>
-</dialog><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script><script src="forecast-core.js?v=2" defer></script><script src="holidays.js?v=1" defer></script><script src="print-title.js?v=20261207-exact-title1" defer></script><script src="forecast.js?v=20261208-print-layout1" defer></script></body></html>
+</dialog><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script><script src="forecast-core.js?v=2" defer></script><script src="holidays.js?v=1" defer></script><script src="print-title.js?v=20261207-exact-title1" defer></script><script src="critical-path.js?v=1" defer></script><script src="forecast.js?v=20261209-critical-path1" defer></script></body></html>

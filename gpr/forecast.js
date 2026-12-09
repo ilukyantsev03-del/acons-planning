@@ -36,8 +36,21 @@
   renderComparison(input);
  }
  const monthFormat=new Intl.DateTimeFormat('ru-RU',{timeZone:'UTC',month:'short',year:'numeric'});
+ const forecastCritical=$('forecastCritical');
+ forecastCritical.onchange=()=>{if(current)renderGantt(read());};
+ function forecastPath(input){
+  const previous=new Map(),transition=input.transition==='finish',lag=Number(input.gap);
+  const nodes=current.jobs.map(job=>{
+   const pred=previous.get(job.flow);
+   previous.set(job.flow,job.number);
+   return {id:job.number,start:job.start.offset,finish:job.finish.offset,job,
+    preds:pred?[{id:pred,lag,type:transition?'ОН':'НН'}]:[]};
+  });
+  return window.GPR_CRITICAL_PATH.analyse(nodes,{modelled:true,
+   gap:(source,successor)=>successor.job.workStart-source.job.workStart-(transition?source.job.days:0)-lag});
+ }
  function renderGantt(input){
-  const horizon=current.finish+1,detail=$('scale').value==='detail';
+  const horizon=current.finish+1,detail=$('scale').value==='detail',path=forecastCritical.checked?forecastPath(input):null;
   const ticks=detail&&horizon<=60?1:[1,2,3,7,14,30,60,90,180,365,730,1460,3650].find(n=>n>=horizon/(detail?25:12))||Math.ceil(horizon/10);
   const rows=new Map();
   for(const job of current.jobs){
@@ -64,7 +77,7 @@
   const grid=offsets.slice(1,-1).map(d=>`<i style="left:${d/horizon*100}%"></i>`).concat(
    monthOffsets.map(d=>`<i class="month-line" style="left:${d/horizon*100}%"></i>`)).join('');
   const dateCell=(job,edge)=>`<time datetime="${job[edge].date}" title="${dates(job[edge].date)}">${dates(job[edge].date)}</time>`;
-  const html=[...rows].map(([seq,jobs])=>`<div class="g-row"><div class="launch">${seq}-й запуск<small>№ ${jobs.map(j=>j.number).join(', ')}</small></div><div class="g-dates">${jobs.map(j=>dateCell(j,'start')).join('')}</div><div class="g-dates">${jobs.map(j=>dateCell(j,'finish')).join('')}</div><div class="lanes"><div class="time-grid" aria-hidden="true">${grid}</div>${jobs.map(j=>`<div class="lane"><button class="bar" data-job="${j.number}" style="left:${j.start.offset/horizon*100}%;width:${(j.finish.offset-j.start.offset+1)/horizon*100}%;--color:hsl(${210-j.flow*15%180} 64% ${j.flow%2?40:35}%)" title="Поток ${j.flow} · ${dates(j.start.date)} — ${dates(j.finish.date)}">№ ${j.number}</button></div>`).join('')}</div></div>`).join('');
+  const html=[...rows].map(([seq,jobs])=>`<div class="g-row"><div class="launch">${seq}-й запуск<small>№ ${jobs.map(j=>j.number).join(', ')}</small></div><div class="g-dates">${jobs.map(j=>dateCell(j,'start')).join('')}</div><div class="g-dates">${jobs.map(j=>dateCell(j,'finish')).join('')}</div><div class="lanes"><div class="time-grid" aria-hidden="true">${grid}</div>${jobs.map(j=>`<div class="lane"><button class="bar${path?.critical.has(j.number)?' critical-driving':''}" data-job="${j.number}" style="left:${j.start.offset/horizon*100}%;width:${(j.finish.offset-j.start.offset+1)/horizon*100}%;--color:hsl(${210-j.flow*15%180} 64% ${j.flow%2?40:35}%)" title="Поток ${j.flow} · ${dates(j.start.date)} — ${dates(j.finish.date)}">№ ${j.number}</button></div>`).join('')}</div></div>`).join('');
   $('gantt').style.minWidth=detail?Math.min(7500,Math.max(980,horizon*54))+'px':'';
   $('gantt').innerHTML=`<div class="g-row g-head"><div class="launch">Позиции</div><div class="g-date-heading">Начало</div><div class="g-date-heading">Окончание</div><div><div class="month-scale">${months.join('')}</div><div class="time">${columns}</div></div></div>${html}`;
  }
