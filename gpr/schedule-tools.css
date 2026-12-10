@@ -31,3 +31,13 @@
 .schedule-dialog :is(td, th) { padding: 5px 7px; border-bottom: 1px solid var(--line); text-align: left; }
 .schedule-dialog td:first-child { white-space: pre-wrap; overflow-wrap: anywhere; }
 .schedule-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 15px; }
+.schedule-export-columns { margin: 12px 0; }
+.schedule-export-columns summary, .schedule-dialog details summary { cursor: pointer; }
+.schedule-export-columns > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0 12px;
+  padding: 5px 0;
+}
+.schedule-export-columns .schedule-check { margin: 4px 0; }
+.schedule-dialog details textarea { margin-top: 8px; }

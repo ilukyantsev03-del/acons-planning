@@ -396,14 +396,23 @@ window.addEventListener('afterprint',()=>{
 window.addEventListener('pageshow',()=>requestAnimationFrame(syncScheduleSelect));
 function downloadDetailedSchedule(){if(!shown)return;const b=baseBy(),rows=[['ID','Работа','Группа','Готовность, %','Начало','Окончание','Базовое начало','Базовое окончание','Предшественники','Комментарий'],...treeRows().map(({t})=>[t.num,t.name,shown.tasks.find(x=>x.id===t.parent)?.name,C.progress(t),C.date(t.start),C.date(t.finish),b[t.id]?C.date(b[t.id].start):'',b[t.id]?C.date(b[t.id].finish):'',(t.preds||[]).map(p=>p.id+' '+p.type+' '+p.lag).join('; '),t.note])];const quote=v=>{let s=String(v??'');if(/^[=+@-]/.test(s)&&typeof v!=='number')s="'"+s;return'"'+s.replace(/"/g,'""')+'"';};const url=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(quote).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=(isLifts()?'Лифты_':isFinishing()?'Отделка_инженерка_':isCombined()?'Кровля_Кладка_Инжздания_':'Мокап_')+$('reportDate').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 $('export').onclick=()=>{
- if(!live)return;
- const data=C.copy(live),settings=data.settings;
- C.rollup(data,today);
- const rows=ScheduleTools.treeExport(data.tasks,t=>({
-  name:t.name,note:t.note,percent:C.progress(t,today),start:C.date(t.start),finish:C.date(t.finish),
-  days:t.summary&&t.start&&t.finish?Math.ceil(C.workBetween(t.start,t.finish,settings.calendars[t.calendar||settings.defaultCalendar])/settings.minutesPerDay+(settings.inclusiveDuration?1:0)):t.dur==null?null:Math.ceil(t.dur)
- }));
- ScheduleTools.openExport({title:settings.title,rows,detailed:downloadDetailedSchedule});
+ if(!shown)return;
+ const data=shown,bb=baseBy(),asOf=W.asOf(),critical=mockCritical?.critical;
+ const numbers=window.GPR_TASK_PICKER.catalog(data.tasks).numbers;
+ const map=t=>{
+  const start=C.date(t.start),finish=C.date(t.finish),b=bb[t.id];
+  const baseStart=C.date(b?.start),baseFinish=C.date(b?.finish),status=window.GPR_CUTS.taskStatus(t,asOf);
+  return {num:t.summary?'':t.num??numbers.get(t.id),name:t.name,note:t.note,percent:C.progress(t,asOf),
+   start,finish,baseStart,baseFinish,shift:finish&&baseFinish?(C.time(finish)-C.time(baseFinish))/C.DAY:null,
+   status:status.label,statusKind:status.kind,days:durationValue(t),contractor:t.contractor,resource:t.resourceName,
+   milestone:t.ms,critical:criticalToolbar.active()&&critical?.has(t.id),
+   category:isFinishing()?window.GPR_FINISHING.rowClass(t):null};
+ };
+ const all=ScheduleTools.treeExport(data.tasks,map);
+ const selection=treeRows(true,true,false,true).map(({t,depth})=>({...map(t),depth,group:!!t.summary}));
+ const range=calendarPeriod(),canExport=()=>shown===data&&(!isPrivate()||owner);
+ ScheduleTools.openExport({title:data.settings.title,selection,all,period:range?{start:range.a,finish:range.b}:null,
+  detailed:downloadDetailedSchedule,canExport});
 };
 $('scheduleSelect').onchange=async e=>{
  const select=e.currentTarget,requested=select.value;

@@ -928,23 +928,28 @@ $('bDl').onclick=()=>downloadFile('LIV_фасады_'+isoOf(TODAY)+'.json',JSON.
 function downloadDetailedSchedule(){compute();const rows=[['ID','Этап','Работа','Статус','Ед. объёма','Объём','Выполнено','Объём / календарные дни','Расчётная выработка','Выработка фактическая','Ед. выработки','Количество ресурса','Начало','Окончание','Предшественники','Примечание'],...filtered(true).map(t=>[t.num,stageOf(t)?.short,t.name,facadeTaskStatus(t).label,t.unit,t.vol,t._m.done,rateCalc(t),t.rateExp,rateFact(t),rateUnit(t),t.rateResources,startOf(t,S[t.id])==null?'':isoOf(startOf(t,S[t.id])),finishOf(t,S[t.id])==null?'':isoOf(finishOf(t,S[t.id])),t.preds.map(p=>'#'+tasks[p.id]?.num+' '+p.type+(p.lag>=0?'+':'')+p.lag).join('; '),t.note])];const cell=v=>{let s=String(v??'');if(/^[=+@-]/.test(s)&&typeof v!=='number')s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};downloadFile('LIV_фасады.csv','\ufeff'+rows.map(r=>r.map(cell).join(';')).join('\r\n'),'text/csv;charset=utf-8')};
 const ScheduleTools=window.GPR_SCHEDULE_TOOLS;
 $('bCsv').onclick=()=>{
+ if(loadingSchedule)return;
  compute();
- const byStage=new Map();
- for(const t of Object.values(tasks)){if(!byStage.has(t.stage))byStage.set(t.stage,[]);byStage.get(t.stage).push(t);}
- const stageIds=[...byStage.keys()].sort((a,b)=>(stages[a]?.order??999)-(stages[b]?.order??999));
- const rows=stageIds.flatMap(id=>{
-  const group=byStage.get(id).sort((a,b)=>a.order-b.order);
-  const items=group.map(t=>{
-   const range=S[t.id],start=startOf(t,range),finish=finishOf(t,range);
-   return {name:t.name,note:t.note??t.comment,percent:(t._m?.pct||0)*100,depth:1,
-    start:start==null?'':isoOf(start),finish:finish==null?'':isoOf(finish),days:range?(t.finishOnly?0:range.f-range.s+1):null};
-  });
-  const starts=items.map(t=>t.start).filter(Boolean).sort(),finishes=items.map(t=>t.finish).filter(Boolean).sort();
-  const start=starts[0]||'',finish=finishes.at(-1)||'';
-  return [{name:stages[id]?.name||'Без этапа',group:true,depth:0,start,finish,
-   percent:items.reduce((sum,t)=>sum+t.percent,0)/items.length,days:start&&finish?dn(finish)-dn(start)+1:null},...items];
+ const map=t=>{
+  const range=S[t.id],start=startOf(t,range),finish=finishOf(t,range),b=baseline.items[t.id],status=facadeTaskStatus(t);
+  return {num:t.num,name:t.name,note:t.note??t.comment,percent:(t._m?.pct||0)*100,
+   start:start==null?(t.ms&&finish!=null?isoOf(finish):''):isoOf(start),finish:finish==null?'':isoOf(finish),
+   baseStart:b?.[0],baseFinish:b?.[1],shift:finish!=null&&b?.[1]?finish-dn(b[1]):null,
+   days:range?(t.finishOnly?0:range.f-range.s+1):null,status:status.label,statusKind:status.kind,
+   contractor:t.contractor,resource:t.resourceName,milestone:t.ms,critical:criticalToolbar.active()&&isCrit(t)};
+ };
+ const rows=list=>groups(list).flatMap(g=>{
+  const work=g.items.map(t=>({...map(t),depth:g.label===null?0:1}));
+  if(g.label===null)return work;
+  const starts=work.map(t=>t.start).filter(Boolean).sort(),ends=work.map(t=>t.finish).filter(Boolean).sort();
+  const start=starts[0],finish=ends.at(-1),b=facadePrintBase(g.items);
+  return [{name:g.label,group:true,depth:0,start,finish,...b,percent:g.percent,
+   days:start&&finish?dn(finish)-dn(start)+1:null,shift:finish&&b.baseFinish?dn(finish)-dn(b.baseFinish):null},...work];
  });
- ScheduleTools.openExport({title:settings.title,rows,detailed:downloadDetailedSchedule});
+ const selection=rows(filtered(false)),all=rows(Object.values(tasks).filter(t=>!t.hidden));
+ const range=facadePeriod(),schedule=store.scheduleId;
+ ScheduleTools.openExport({title:settings.title,selection,all,period:range?{start:isoOf(range.start),finish:isoOf(range.finish)}:null,
+  detailed:downloadDetailedSchedule,canExport:()=>!loadingSchedule&&store.scheduleId===schedule});
 };
 // ---------- init ----------
 function setEditUi(){['bAdd','bStages','bBase'].forEach(id=>$(id).hidden=!canWrite);$('deadline').disabled=!canWrite;$('bDl').hidden=false;}

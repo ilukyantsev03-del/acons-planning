@@ -91,7 +91,6 @@ function treeExport(tasks,map){
  for(const task of top)if(task.summary&&top.length===1)walk(children.get(task.id)||[],0);else walk([task],0);
  return result;
 }
-const excelSerial=date=>date?(Date.parse(date)-Date.UTC(1899,11,date<'1900-03-01'?31:30))/DAY:undefined;
 const fmtDate=s=>s?s.split('-').reverse().join('.'):'';
 const fmtNumber=(n,d=0)=>n==null?'':n.toLocaleString('ru-RU',{useGrouping:false,minimumFractionDigits:d,maximumFractionDigits:Math.max(d,2)});
 function copyCells(rows,comments){
@@ -127,25 +126,6 @@ function workbookRows(x,book,name){
   percentCell:(i,c)=>c>=0&&/[%]/.test(sheet[x.utils.encode_cell({r:i+range.s.r,c:c+range.s.c})]?.z||''),
   outlineLevel:depth
  });
-}
-function makeWorkbook(x,rows,comments){
- const sheet=x.utils.aoa_to_sheet([[...HEADERS,...(comments?['Комментарий']:[])],...rows.map(r=>[
-  '  '.repeat(r.depth)+r.name,r.percent/100,r.days==null?'':fmtNumber(r.days)+' дн.',r.days,
-  excelSerial(r.start),excelSerial(r.finish),
-  ...(comments?[text(r.note)]:[])
- ])]);
- sheet['!rows']=[{},...rows.map(r=>({level:Math.min(r.depth,7)}))];
- sheet['!outline']={above:true};
- sheet['!cols']=[{wch:58},{wch:14},{wch:15},{wch:10},{wch:14},{wch:14},...(comments?[{wch:45}]:[])];
- for(let i=0;i<rows.length;i++){
-  const row=i+2;
-  for(const [column,format] of [['B',Number.isInteger(rows[i].percent)?'0%':'0.00%'],['D','0.00'],['E','dd.mm.yyyy'],['F','dd.mm.yyyy']]){
-   const cell=sheet[column+row];if(cell?.t==='n')cell.z=format;
-  }
- }
- const book=x.utils.book_new();
- x.utils.book_append_sheet(book,sheet,'График');
- return book;
 }
 function modal(markup){
  const dialog=document.createElement('dialog');
@@ -251,31 +231,52 @@ function openCreate(client){
  $('[data-close]').onclick=()=>dialog.close();
  dialog.showModal();title.focus();
 }
-function openExport({title,rows,detailed}){
+function openExport({title,selection,all,period,detailed,canExport=()=>true}){
+ const xlsx=root.GPR_SCHEDULE_XLSX,fields=xlsx.fields.filter(c=>c.key!=='name');
  const dialog=modal(`<h2>Таблица для Excel и Google Таблиц</h2>
+ <label>Состав выгрузки <select data-scope>
+  <option value="selection">Текущая выборка · по фильтрам</option><option value="all">Весь график</option>
+ </select></label>
  <p data-summary></p>
- <label class="schedule-check"><input type="checkbox" data-comments> Добавить комментарии</label>
- <label>Таблица для вставки <textarea readonly rows="6"></textarea></label>
- <p role="status">Выгружаются текущие даты начала и окончания.</p>
- <div class="schedule-actions"><button class="btn" data-close>Закрыть</button><button class="btn" data-csv>Подробный CSV</button><button class="btn" data-xlsx>Скачать Excel</button><button class="btn dark" data-copy>Копировать таблицу</button></div>`);
- const $=selector=>dialog.querySelector(selector),area=$('textarea'),comments=$('[data-comments]'),status=$('[role=status]');
- const update=()=>{area.value=copyCells(rows,comments.checked);};
- $('[data-summary]').textContent=`${title} · строк: ${rows.length}`;
- comments.onchange=update;update();
- $('[data-copy]').onclick=async()=>{
+ <label class="schedule-check"><input type="checkbox" data-gantt> Календарная сетка</label>
+ <details class="schedule-export-columns"><summary>Столбцы Excel</summary><div>${fields.map(c=>
+  `<label class="schedule-check"><input type="checkbox" value="${c.key}" data-column ${xlsx.defaults.includes(c.key)?'checked':''}> ${c.label}</label>`).join('')}</div></details>
+ <details><summary>Таблица для вставки</summary><textarea aria-label="Таблица для вставки" readonly rows="6"></textarea></details>
+ <p role="status" aria-live="polite"></p>
+ <div class="schedule-actions"><button class="btn" data-close>Закрыть</button><button class="btn" data-copy>Копировать таблицу</button><button class="btn" data-csv>CSV · весь график</button><button class="btn dark" data-xlsx>Скачать Excel</button></div>`);
+ const $=selector=>dialog.querySelector(selector),area=$('textarea'),scope=$('[data-scope]'),status=$('[role=status]'),comments=$('[data-column][value=note]');
+ const button=$('[data-xlsx]'),copy=$('[data-copy]');
+ const current=()=>scope.value==='all'?all:selection;
+ let working=false;
+ const update=()=>{
+  const rows=current();
+  area.value=copyCells(rows,comments.checked);
+  $('[data-summary]').textContent=`${title} · работ / вех: ${rows.filter(r=>!r.group).length}`;
+  button.disabled=working||!rows.length;
+  copy.disabled=!rows.length;
+  status.textContent=rows.length?'':'В выборке нет работ. Измените фильтры или выберите весь график.';
+ };
+ scope.onchange=comments.onchange=update;update();
+ copy.onclick=async()=>{
+  if(!canExport())return;
   try{await navigator.clipboard.writeText(area.value);status.textContent='Таблица скопирована. Вставьте её в ячейку A1 Google Таблиц.';}
-  catch{area.focus();area.select();status.textContent='Таблица выделена. Нажмите Ctrl+C, затем вставьте её в Google Таблицы.';}
+  catch{area.closest('details').open=true;area.focus();area.select();status.textContent='Таблица выделена. Нажмите Ctrl+C, затем вставьте её в Google Таблицы.';}
  };
- $('[data-xlsx]').onclick=async event=>{
-  const button=event.currentTarget;button.disabled=true;
-  try{const x=await excel();x.writeFile(makeWorkbook(x,rows,comments.checked),title.replace(/[\\/:*?"<>|]/g,'-')+'.xlsx');}
-  catch(e){status.textContent=e.message;}finally{button.disabled=false;}
+ button.onclick=async()=>{
+  if(!canExport())return;
+  const rows=current(),selected=[...dialog.querySelectorAll('[data-column]:checked')].map(e=>e.value);
+  const gantt=$('[data-gantt]').checked;
+  working=true;button.disabled=true;status.textContent='Подготовка Excel…';
+  try{
+   await xlsx.download(rows,{title,selected,gantt,period:scope.value==='selection'?period:null,canExport});
+   status.textContent='Excel скачан.';
+  }catch(e){status.textContent=e.message;}finally{working=false;button.disabled=!current().length;}
  };
- $('[data-csv]').onclick=detailed;
+ $('[data-csv]').onclick=()=>{if(canExport())detailed();};
  $('[data-close]').onclick=()=>dialog.close();
  dialog.showModal();
 }
-const api={ADD,addOption,canCreate,openCreate,openExport,readDelimited,parseRows,treeExport,copyCells,workbookRows,makeWorkbook};
+const api={ADD,addOption,canCreate,openCreate,openExport,readDelimited,parseRows,treeExport,copyCells,workbookRows};
 if(typeof module!=='undefined')module.exports=api;
 else root.GPR_SCHEDULE_TOOLS=api;
 })(typeof window==='undefined'?globalThis:window);
