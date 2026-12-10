@@ -82,7 +82,15 @@ function verifiedRule(row){
 }
 function finishFormula(start,duration,rule){
  const days=`MAX(0,${duration}-${rule.subtract})`;
- const end=rule.weekend?`IF(${days}=0,${start},_xlfn.WORKDAY.INTL(${start}-1,${days},"${rule.weekend}")+${rule.endOffset})`:`${start}+${days}`;
+ let end=`${start}+${days}`;
+ if(rule.weekend){
+  const count=[...rule.weekend].filter(d=>d==='0').length;
+  const offsets=Array.from({length:7},(_,weekday)=>
+   Array.from({length:7},(_,offset)=>offset).filter(offset=>rule.weekend[(weekday+offset)%7]==='0').join(',')).join(';');
+  const weeks=`INT((${days}-1)/${count})`;
+  const offset=`INDEX({${offsets}},WEEKDAY(${start},2),MOD(${days}-1,${count})+1)`;
+  end=`IF(${days}=0,${start},${start}+7*${weeks}+${offset}+${rule.endOffset})`;
+ }
  return `IF(AND(ISNUMBER(${start}),ISNUMBER(${duration})),${end},"")`;
 }
 function make(ExcelJS,rows,{title,selected=defaults,gantt=false,period}={}){
