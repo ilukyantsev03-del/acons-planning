@@ -232,18 +232,41 @@ function openCreate(client){
  dialog.showModal();title.focus();
 }
 function openExport({title,selection,all,period,detailed,canExport=()=>true}){
- const xlsx=root.GPR_SCHEDULE_XLSX,fields=xlsx.fields.filter(c=>c.key!=='name');
- const dialog=modal(`<h2>Таблица для Excel и Google Таблиц</h2>
- <label>Состав выгрузки <select data-scope>
-  <option value="selection">Текущая выборка · по фильтрам</option><option value="all">Весь график</option>
- </select></label>
- <p data-summary></p>
- <label class="schedule-check"><input type="checkbox" data-gantt> Календарная сетка</label>
- <details class="schedule-export-columns"><summary>Столбцы Excel</summary><div>${fields.map(c=>
-  `<label class="schedule-check"><input type="checkbox" value="${c.key}" data-column ${xlsx.defaults.includes(c.key)?'checked':''}> ${c.label}</label>`).join('')}</div></details>
- <details><summary>Таблица для вставки</summary><textarea aria-label="Таблица для вставки" readonly rows="6"></textarea></details>
- <p role="status" aria-live="polite"></p>
- <div class="schedule-actions"><button class="btn" data-close>Закрыть</button><button class="btn" data-copy>Копировать таблицу</button><button class="btn" data-csv>CSV · весь график</button><button class="btn dark" data-xlsx>Скачать Excel</button></div>`);
+ const xlsx=root.GPR_SCHEDULE_XLSX,fields=new Map(xlsx.fields.map(c=>[c.key,c.label]));
+ const columns=[
+  ['Работы',['num','percent','status','days']],
+  ['Сроки',['start','finish','baseStart','baseFinish','shift']],
+  ['Дополнительно',['contractor','resource','note']]
+ ];
+ const dialog=modal(`<header class="schedule-export-header">
+  <div><h2 id="schedule-export-title">Выгрузка графика</h2><p data-export-title></p></div>
+  <button type="button" class="btn schedule-export-close" data-close aria-label="Закрыть">×</button>
+ </header>
+ <div class="schedule-export-settings">
+  <label class="schedule-export-option"><strong>Состав выгрузки</strong><select data-scope>
+   <option value="selection">Текущая выборка</option><option value="all">Весь график</option>
+  </select></label>
+  <label class="schedule-export-option schedule-export-calendar">
+   <input type="checkbox" data-gantt><span><strong>Календарная сетка</strong><small>Добавить Гант справа от таблицы</small></span>
+  </label>
+ </div>
+ <div class="schedule-export-columns">
+  <div class="schedule-export-columns-title"><h3>Столбцы Excel</h3><span>«Работа / раздел» включён всегда</span></div>
+  <div class="schedule-export-column-groups">${columns.map(([label,keys])=>`
+   <fieldset><legend>${label}</legend>${keys.map(key=>`
+    <label class="schedule-export-check"><input type="checkbox" value="${key}" data-column ${xlsx.defaults.includes(key)?'checked':''}> <span>${fields.get(key)}</span></label>
+   `).join('')}</fieldset>`).join('')}</div>
+ </div>
+ <details class="schedule-export-preview"><summary>Предпросмотр для копирования</summary><textarea aria-label="Таблица для вставки" readonly rows="6"></textarea></details>
+ <p class="schedule-export-status" role="status" aria-live="polite"></p>
+ <footer class="schedule-export-footer">
+  <span class="schedule-export-count" data-summary></span><div class="schedule-export-buttons">
+   <button type="button" class="btn" data-csv>CSV · весь график</button><button type="button" class="btn" data-copy>Копировать таблицу</button><button type="button" class="btn dark" data-xlsx>Скачать Excel</button>
+  </div>
+ </footer>`);
+ dialog.classList.add('schedule-export-dialog');
+ dialog.setAttribute('aria-labelledby','schedule-export-title');
+ dialog.querySelector('[data-export-title]').textContent=title;
  const $=selector=>dialog.querySelector(selector),area=$('textarea'),scope=$('[data-scope]'),status=$('[role=status]'),comments=$('[data-column][value=note]');
  const button=$('[data-xlsx]'),copy=$('[data-copy]');
  const current=()=>scope.value==='all'?all:selection;
@@ -251,7 +274,7 @@ function openExport({title,selection,all,period,detailed,canExport=()=>true}){
  const update=()=>{
   const rows=current();
   area.value=copyCells(rows,comments.checked);
-  $('[data-summary]').textContent=`${title} · работ / вех: ${rows.filter(r=>!r.group).length}`;
+  $('[data-summary]').textContent=`Работ и вех: ${rows.filter(r=>!r.group).length}`;
   button.disabled=working||!rows.length;
   copy.disabled=!rows.length;
   status.textContent=rows.length?'':'В выборке нет работ. Измените фильтры или выберите весь график.';
