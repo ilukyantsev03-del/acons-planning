@@ -39,3 +39,15 @@ test('Choosing a result collapses search, retains the selection and marks only r
  row.querySelector('.predLag').oninput();
  assert.equal(changes,2);
 });
+
+test('Schedule search uses exact displayed numbers without changing the existing text fields',()=>{
+ const rows=[{id:'a',num:934,name:'Лотки СС коридор'},{id:'b',num:1934,name:'Работа 934'},
+  {id:'c',name:'Штукатурка стен'},{id:'d',summary:true,num:934,name:'Раздел'}];
+ const numbers=()=>new Map([['a','934'],['b','1934'],['c','1'],['d','']]);
+ const find=query=>rows.filter(P.workSearch(query,numbers,t=>[t.name])).map(t=>t.id);
+ for(const query of ['934','№ 934','#934','№ 934'])assert.deepEqual(find(query),['a']);
+ assert.deepEqual(find('1'),['c']);
+ assert.deepEqual(find('ЛОТКИ'),['a']);
+ assert.deepEqual(find('работа 934'),['b']);
+ assert.deepEqual(find('999'),[]);
+});
