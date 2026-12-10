@@ -1,8 +1,8 @@
 'use strict';
 (function(root){
 const DAY=86400000;
-// Built-in Excel date formats are also recognized by spreadsheet previews.
-const SHORT_DATE='mm-dd-yy';
+const SHORT_DATE='dd.mm.yy';
+const CALENDAR_DATE='dd.mm';
 const fields=[
  ['num','№',8],['name','Работа / раздел',50],['percent','Готово',11,'0.##%'],
  ['status','Статус',20],['days','Дней',9,'0.##'],['start','Тек. начало',15,SHORT_DATE],
@@ -55,7 +55,7 @@ function make(ExcelJS,rows,{title,selected=defaults,gantt=false,period}={}){
   views:[{state:'frozen',xSplit:nameColumn,ySplit:3,showGridLines:false}],
   properties:{outlineProperties:{summaryBelow:false,summaryRight:false}},
  });
- sheet.columns=[...columns.map(c=>({width:c.width})),...timeline.map(t=>({width:t.scale===1?8:11}))];
+ sheet.columns=[...columns.map(c=>({width:c.width})),...timeline.map(t=>({width:t.scale===1?6.6:10}))];
  const total=columns.length+timeline.length;
  const mergedText=(r,c,last,value,font)=>{
   if(c<last)sheet.mergeCells(r,c,r,last);
@@ -72,7 +72,7 @@ function make(ExcelJS,rows,{title,selected=defaults,gantt=false,period}={}){
  for(let i=1;i<=total;i++){
   const column=columns[i-1],periodColumn=timeline[i-columns.length-1],cell=header.getCell(i);
   cell.value=column?column.label:date(periodColumn.start);
-  if(periodColumn)cell.numFmt=periodColumn.scale?'d-mmm':'mmm-yy';
+  if(periodColumn)cell.numFmt=CALENDAR_DATE;
   cell.fill=fill(periodColumn?.sunday?'6F3944':'183750');
   cell.font={name:'Arial',size:10,bold:true,color:{argb:'FFFFFFFF'}};
   cell.alignment={horizontal:i===nameColumn?'left':'center',vertical:'middle',wrapText:true};
@@ -115,24 +115,44 @@ function make(ExcelJS,rows,{title,selected=defaults,gantt=false,period}={}){
  sheet.properties.outlineLevelRow=Math.max(0,...rows.map(r=>Math.min(7,r.depth||0)));
  return workbook;
 }
-let loading;
-function engine(){
- if(root.ExcelJS)return Promise.resolve(root.ExcelJS);
- if(!loading)loading=new Promise((resolve,reject)=>{
+const pendingLibraries=new Map();
+function library(name,src,integrity){
+ if(root[name])return Promise.resolve(root[name]);
+ if(!pendingLibraries.has(name))pendingLibraries.set(name,new Promise((resolve,reject)=>{
   const script=document.createElement('script');
-  script.src='https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
-  script.integrity='sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz';
-  script.crossOrigin='anonymous';
-  const fail=()=>{loading=null;script.remove();reject(Error('Модуль Excel не загрузился. Повторите попытку.'));};
-  script.onload=()=>root.ExcelJS?resolve(root.ExcelJS):fail();
+  script.src=src;script.integrity=integrity;script.crossOrigin='anonymous';
+  const fail=()=>{pendingLibraries.delete(name);script.remove();reject(Error('Модуль Excel не загрузился. Повторите попытку.'));};
+  script.onload=()=>root[name]?resolve(root[name]):fail();
   script.onerror=fail;
   document.head.append(script);
+ }));
+ return pendingLibraries.get(name);
+}
+async function encodeWorkbook(workbook,zip){
+ const bytes=await workbook.xlsx.writeBuffer();
+ const dates=new Map();
+ workbook.getWorksheet('График').eachRow(row=>row.eachCell(cell=>{
+  if(cell.value instanceof Date)dates.set(cell.address,cell.value.toISOString());
+ }));
+ if(!dates.size)return bytes;
+ // With an explicit OOXML date type, previews can recognize these dates without inferring the type from a custom mask.
+ const sheetPath='xl/worksheets/sheet1.xml';
+ const archive=zip.unzipSync(new Uint8Array(bytes));
+ const xml=zip.strFromU8(archive[sheetPath]).replace(/<c r="([A-Z]+[0-9]+)"([^>]*)><v>[^<]*<\/v><\/c>/g,(cell,address,attributes)=>{
+  const value=dates.get(address);
+  return value?`<c r="${address}"${attributes} t="d"><v>${value}</v></c>`:cell;
  });
- return loading;
+ archive[sheetPath]=zip.strToU8(xml);
+ return zip.zipSync(archive,{level:3});
 }
 async function download(rows,options){
- const workbook=make(await engine(),rows,options);
- const bytes=await workbook.xlsx.writeBuffer();
+ const [ExcelJS,zip]=await Promise.all([
+  library('ExcelJS','https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js',
+   'sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz'),
+  library('fflate','https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js',
+   'sha384-DT0Ls0mO7JmjTnT+oBuMhEJzYJO1zUqzuuMXNdnOmOQRIpN2BgSjvBV/j50NngIT')
+ ]);
+ const bytes=await encodeWorkbook(make(ExcelJS,rows,options),zip);
  if(options.canExport&&!options.canExport())throw Error('Доступ к графику изменился. Откройте выгрузку заново.');
  const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
  const link=document.createElement('a');
@@ -141,7 +161,7 @@ async function download(rows,options){
  document.body.append(link);link.click();link.remove();
  setTimeout(()=>URL.revokeObjectURL(url),5000);
 }
-const api={fields,defaults,make,download};
+const api={fields,defaults,make,encodeWorkbook,download};
 if(typeof module!=='undefined')module.exports=api;
 else root.GPR_SCHEDULE_XLSX=api;
 })(typeof window==='undefined'?globalThis:window);
