@@ -1,11 +1,13 @@
 'use strict';
 (function(root){
 const DAY=86400000;
+// Built-in Excel date formats are also recognized by spreadsheet previews.
+const SHORT_DATE='mm-dd-yy';
 const fields=[
  ['num','№',8],['name','Работа / раздел',50],['percent','Готово',11,'0.##%'],
- ['status','Статус',20],['days','Дней',9,'0.##'],['start','Тек. начало',15,'dd.mm.yy'],
- ['finish','Тек. окончание',17,'dd.mm.yy'],['baseStart','Баз. начало',15,'dd.mm.yy'],
- ['baseFinish','Баз. окончание',17,'dd.mm.yy'],['shift','Сдвиг',11,'+0" дн.";-0" дн.";0" дн."'],
+ ['status','Статус',20],['days','Дней',9,'0.##'],['start','Тек. начало',15,SHORT_DATE],
+ ['finish','Тек. окончание',17,SHORT_DATE],['baseStart','Баз. начало',15,SHORT_DATE],
+ ['baseFinish','Баз. окончание',17,SHORT_DATE],['shift','Сдвиг',11,'+0" дн.";-0" дн.";0" дн."'],
  ['contractor','Подрядчик',25],['resource','Ресурс',25],['note','Комментарий',48]
 ].map(([key,label,width,format])=>({key,label,width,format}));
 const defaults=['num','name','percent','status','days','start','finish','shift'];
@@ -53,7 +55,7 @@ function make(ExcelJS,rows,{title,selected=defaults,gantt=false,period}={}){
   views:[{state:'frozen',xSplit:nameColumn,ySplit:3,showGridLines:false}],
   properties:{outlineProperties:{summaryBelow:false,summaryRight:false}},
  });
- sheet.columns=[...columns.map(c=>({width:c.width})),...timeline.map(t=>({width:t.scale===1?6.6:10}))];
+ sheet.columns=[...columns.map(c=>({width:c.width})),...timeline.map(t=>({width:t.scale===1?8:11}))];
  const total=columns.length+timeline.length;
  const mergedText=(r,c,last,value,font)=>{
   if(c<last)sheet.mergeCells(r,c,r,last);
@@ -70,7 +72,7 @@ function make(ExcelJS,rows,{title,selected=defaults,gantt=false,period}={}){
  for(let i=1;i<=total;i++){
   const column=columns[i-1],periodColumn=timeline[i-columns.length-1],cell=header.getCell(i);
   cell.value=column?column.label:date(periodColumn.start);
-  if(periodColumn)cell.numFmt=periodColumn.scale?'dd.mm':'mm.yy';
+  if(periodColumn)cell.numFmt=periodColumn.scale?'d-mmm':'mmm-yy';
   cell.fill=fill(periodColumn?.sunday?'6F3944':'183750');
   cell.font={name:'Arial',size:10,bold:true,color:{argb:'FFFFFFFF'}};
   cell.alignment={horizontal:i===nameColumn?'left':'center',vertical:'middle',wrapText:true};
