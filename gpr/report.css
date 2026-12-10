@@ -397,3 +397,12 @@
 .report-page .report-arrows > svg > path.report-critical { stroke: #9c2635; stroke-width: 1.3; }
 .report-page .report-arrows .arrow-fill.report-critical { fill: #9c2635; }
 .report-key.critical { background: #d66b78!important; border: 0.2mm solid #9c2635; }
+.report-page .report-table td .report-critical-note {
+ display:block;
+ margin-top:.4mm;
+ color:#892533;
+ font-size:calc(7pt * var(--report-fit, 1))!important;
+ font-weight:650;
+ line-height:1.15;
+ overflow-wrap:anywhere;
+}

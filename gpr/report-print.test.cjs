@@ -275,3 +275,26 @@ test('Printed critical bars and links are optional and percentages stay clear of
  assert.equal(plain.querySelectorAll('.report-bar-progress').length,2);
  delete global.GPR_CRITICAL_PATH;
 });
+
+test('Printed critical links show where the path continues across sheets and outside the report',()=>{
+ const {parseHTML}=require('linkedom'),critical=require('./critical-path');
+ global.GPR_CRITICAL_PATH=critical;
+ try{
+  const first=Date.UTC(2026,10,18),last=Date.UTC(2026,10,20);
+  const a={...work('a',0),num:21,start:'2026-11-18',finish:'2026-11-18'};
+  const b={...work('b',1),num:22,start:'2026-11-19',finish:'2026-11-20',preds:[{id:'a',type:'ОН'}]};
+  const edges=new Set([critical.edgeKey('a','b',b.preds[0])]);
+  const o={...options,mode:'gantt',showCriticalPath:true,criticalIds:new Set(['a','b']),criticalLinks:edges,dependencyRows:[a,b]};
+  const notes=(pages,settings=o)=>[...parseHTML(R.html(pages,settings)).document.querySelectorAll('.report-critical-note')].map(n=>n.textContent);
+  assert.deepEqual(notes([{rows:[a],start:first,end:last},{rows:[b],start:first,end:last}]),[
+   'Крит. путь → № 22 · лист 2','Крит. путь ← № 21 · лист 1']);
+  assert.deepEqual(notes([{rows:[a,b],start:first,end:last}]),[]);
+  assert.deepEqual(notes([{rows:[a,b],start:first,end:first},{rows:[a,b],start:first+86400000,end:last}]),[
+   'Крит. путь → № 22 · лист 2','Крит. путь ← № 21 · лист 1']);
+  assert.deepEqual(notes([{rows:[a,b],start:first,end:first}]),['Крит. путь → № 22 · вне периода, 19.11.2026']);
+  assert.deepEqual(notes([{rows:[a],start:first,end:last}]),['Крит. путь → № 22 · вне выборки']);
+  assert.deepEqual(notes([{rows:[a],start:first,end:last}],{...o,showGantt:false}),[]);
+ }finally{
+  delete global.GPR_CRITICAL_PATH;
+ }
+});
