@@ -2,9 +2,11 @@
 (function(root){
 function openExport({title,selection,all,period,detailed,canExport=()=>true,modal,copyCells}){
  const xlsx=root.GPR_SCHEDULE_XLSX,fields=new Map(xlsx.fields.map(c=>[c.key,c.label]));
+ const showFacts=all.some(r=>r.actualStart||r.actualFinish);
+ const defaultColumns=new Set([...xlsx.defaults,...(showFacts?['actualStart','actualFinish']:[])]);
  const columns=[
   ['Работы',['num','percent','status','days']],
-  ['Сроки',['start','finish','baseStart','baseFinish','shift']],
+  ['Сроки',['start','finish','baseStart','baseFinish','actualStart','actualFinish','shift']],
   ['Дополнительно',['contractor','resource','note']]
  ];
  const dialog=modal(`<header class="schedule-export-header">
@@ -22,8 +24,8 @@ function openExport({title,selection,all,period,detailed,canExport=()=>true,moda
  <div class="schedule-export-columns">
   <div class="schedule-export-columns-title"><h3>Столбцы Excel</h3><span>«Работа / раздел» включён всегда</span></div>
   <div class="schedule-export-column-groups">${columns.map(([label,keys])=>`
-   <fieldset><legend>${label}</legend>${keys.map(key=>`
-    <label class="schedule-export-check"><input type="checkbox" value="${key}" data-column ${xlsx.defaults.includes(key)?'checked':''}> <span>${fields.get(key)}</span></label>
+   <fieldset><legend>${label}</legend>${keys.filter(key=>fields.has(key)).map(key=>`
+    <label class="schedule-export-check"><input type="checkbox" value="${key}" data-column ${defaultColumns.has(key)?'checked':''}> <span>${fields.get(key)}</span></label>
    `).join('')}</fieldset>`).join('')}</div>
  </div>
  <details class="schedule-export-preview"><summary>Предпросмотр для копирования</summary><textarea aria-label="Таблица для вставки" readonly rows="6"></textarea></details>

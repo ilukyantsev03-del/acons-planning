@@ -403,7 +403,8 @@ $('export').onclick=()=>{
   const start=C.date(t.start),finish=C.date(t.finish),b=bb[t.id];
   const baseStart=C.date(b?.start),baseFinish=C.date(b?.finish),status=window.GPR_CUTS.taskStatus(t,asOf);
   return {num:t.summary?'':t.num??numbers.get(t.id),name:t.name,note:t.note,percent:C.progress(t,asOf),
-   start,finish,baseStart,baseFinish,shift:finish&&baseFinish?(C.time(finish)-C.time(baseFinish))/C.DAY:null,
+   start,finish,baseStart,baseFinish,actualStart:C.date(t.actualStart),actualFinish:C.date(t.actualFinish),
+   finishRule:window.GPR_SCHEDULE_XLSX.dayRule(t,data.settings,keepPlanDates()),shift:finish&&baseFinish?(C.time(finish)-C.time(baseFinish))/C.DAY:null,
    status:status.label,statusKind:status.kind,days:durationValue(t),contractor:t.contractor,resource:t.resourceName,
    milestone:t.ms,critical:criticalToolbar.active()&&critical?.has(t.id),
    category:isFinishing()?window.GPR_FINISHING.rowClass(t):null};

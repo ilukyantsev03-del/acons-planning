@@ -933,7 +933,8 @@ $('bCsv').onclick=()=>{
  const map=t=>{
   const range=S[t.id],start=startOf(t,range),finish=finishOf(t,range),b=baseline.items[t.id],status=facadeTaskStatus(t);
   return {num:t.num,name:t.name,note:t.note??t.comment,percent:(t._m?.pct||0)*100,
-   start:start==null?(t.ms&&finish!=null?isoOf(finish):''):isoOf(start),finish:finish==null?'':isoOf(finish),
+   start:start==null?'':isoOf(start),finish:finish==null?'':isoOf(finish),
+   actualStart:t.actualStart,actualFinish:t.actualFinish,finishRule:t.finishOnly||t.actualFinish?null:{subtract:1},
    baseStart:b?.[0],baseFinish:b?.[1],shift:finish!=null&&b?.[1]?finish-dn(b[1]):null,
    days:range?(t.finishOnly?0:range.f-range.s+1):null,status:status.label,statusKind:status.kind,
    contractor:t.contractor,resource:t.resourceName,milestone:t.ms,critical:criticalToolbar.active()&&isCrit(t)};
