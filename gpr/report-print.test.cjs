@@ -298,3 +298,34 @@ test('Printed critical links show where the path continues across sheets and out
   delete global.GPR_CRITICAL_PATH;
  }
 });
+
+test('Critical appendix extends beyond the selected period and keeps report numbering',()=>{
+ const {parseHTML}=require('linkedom'),critical=require('./critical-path');
+ global.GPR_CRITICAL_PATH=critical;
+ try{
+  const a={...work('a',21),start:'2026-11-18',finish:'2026-11-18'};
+  const b={...work('b',22,[{id:a.id,type:'ОН'}]),start:'2026-11-19',finish:'2026-11-19',ms:true,milestone:true};
+  const c={...work('c',23),start:'2026-11-19',finish:'2026-11-19'};
+  const rows=[b,c];rows.dependencyRows=[a,b,c];
+  const {document}=parseHTML('<html><head></head><body><main id="printRoot"></main></body></html>');
+  const o={...options,mode:'gantt',start:b.start,end:b.finish,showCriticalPath:true,showCriticalAppendix:true,
+   criticalTarget:b.id,criticalIds:new Set([a.id,b.id]),criticalLinks:new Set([critical.edgeKey(a.id,b.id,b.preds[0])])};
+  assert.equal(R.prepare(document,rows,o),2);
+  const [main,appendix]=document.querySelectorAll('.report-page');
+  const ids=p=>[...p.querySelectorAll('tr[data-report-id]')].map(tr=>tr.dataset.reportId);
+  assert.deepEqual(ids(main),['b','c']);
+  assert.deepEqual(ids(appendix),['a','b']);
+  assert(main.querySelector('.report-ms.report-critical'));
+  assert.equal(main.querySelector('.report-critical-note, .report-deps'),null);
+  assert(appendix.classList.contains('report-critical-appendix'));
+  assert.match(appendix.textContent,/Целевая веха · Работа 22/);
+  assert.match(appendix.textContent,/18\.11\.2026 — 19\.11\.2026/);
+  assert.match(main.querySelector('footer').textContent,/Лист 1 из 2/);
+  assert.match(appendix.querySelector('footer').textContent,/Лист 2 из 2/);
+  assert(JSON.parse(appendix.querySelector('.report-deps').textContent)[1].preds[0].critical);
+  assert.equal(R.prepare(document,rows,{...o,showCriticalAppendix:false}),1);
+  assert(document.querySelector('.report-critical-note'));
+ }finally{
+  delete global.GPR_CRITICAL_PATH;
+ }
+});

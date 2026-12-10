@@ -406,3 +406,19 @@
  line-height:1.15;
  overflow-wrap:anywhere;
 }
+.report-critical-appendix h1 { font-size: 19pt; }
+.report-critical-appendix .report-critical-target { margin-top: 1.4mm; font-size: 9pt; font-weight: 650; }
+.report-critical-appendix .report-period small { color: #892533; font-weight: 650; }
+.report-critical-appendix .report-table thead th {
+ color: #fff!important;
+ background: #183750!important;
+ border-color: #506b80;
+}
+.report-critical-appendix .report-table thead .report-days,
+.report-critical-appendix .report-table thead .report-months,
+.report-critical-appendix .report-table thead .report-day,
+.report-critical-appendix .report-table thead .report-day small,
+.report-critical-appendix .report-table thead .report-months span {
+ color: #e6eef7!important;
+ background: transparent!important;
+}
