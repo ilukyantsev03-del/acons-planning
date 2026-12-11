@@ -51,3 +51,15 @@ test('Schedule search uses exact displayed numbers without changing the existing
  assert.deepEqual(find('работа 934'),['b']);
  assert.deepEqual(find('999'),[]);
 });
+
+test('Semicolon-separated work numbers are exact in the graph and predecessor picker',()=>{
+ const rows=[{id:'a',num:934,name:'Лотки'},{id:'b',num:1934,name:'Работа 934'},
+  {id:'c',num:1021,name:'Монтаж'},{id:'d',num:10210,name:'Монтаж 1021'}];
+ const {numbers}=P.catalog(rows);
+ for(const query of ['934;1021',' № 934 ; #1021; 934; ','934;999;1021']){
+  assert.deepEqual(rows.filter(P.workSearch(query,()=>numbers,t=>[t.name])).map(t=>t.id),['a','c']);
+  assert.equal(P.options(rows,null,'b',query).count,2);
+ }
+ assert.equal(P.options(rows,'a',null,'934;1021').first,'c');
+ assert.deepEqual(rows.filter(P.workSearch('Работа 934',()=>numbers,t=>[t.name])).map(t=>t.id),['b']);
+});

@@ -329,3 +329,20 @@ test('Critical appendix extends beyond the selected period and keeps report numb
   delete global.GPR_CRITICAL_PATH;
  }
 });
+
+test('Schedule print distinguishes nested headings and can flatten to work rows only',()=>{
+ const {parseHTML}=require('linkedom'),start='2026-12-01',end='2026-12-07';
+ const rows=[{id:'main',name:'Раздел',summary:true},{id:'inner',parent:'main',name:'Группа',summary:true},
+  {id:'work',parent:'inner',name:'Работа',category:'row-engineering',start,finish:end}];
+ const o={mode:'gantt',title:'Печать',start,end,showRowTint:true,compactWorkNames:true,dateLayout:'separate'};
+ for(const id of ['facade-main','finishing-main','parking-main','mockup-block2','lifts-main','gpr-future']){
+  const doc=parseHTML('<html><head></head><body><main id="printRoot"></main></body></html>').document;
+  R.prepare(doc,rows,{...o,profile:id});
+  assert.equal(doc.querySelector('#printRoot').dataset.rowTint,'1');
+  assert(doc.querySelector('[data-report-id=main]').classList.contains('report-group-primary'));
+  assert(doc.querySelector('[data-report-id=inner]').classList.contains('report-group-nested'));
+  assert(doc.querySelector('[data-report-id=work] .report-current-dates'));
+  R.prepare(doc,rows,{...o,profile:id,onlyWorkRows:true});
+  assert.deepEqual([...doc.querySelectorAll('tr[data-report-id]')].map(tr=>tr.dataset.reportId),['work']);
+ }
+});

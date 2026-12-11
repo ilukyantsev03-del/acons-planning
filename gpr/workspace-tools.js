@@ -7,7 +7,7 @@ const filterOrder=new Set;
 function filterChanged(key){filterOrder.delete(key);filterOrder.add(key);}
 function clearFilters(){for(const values of Object.values(state))values.clear();filterOrder.clear();}
 let redraw=()=>{};
-function mount(host,render){redraw=render;if(document.getElementById('workspaceTools'))return;const box=document.createElement('div');box.id='workspaceTools';box.className='workspace-tools';box.innerHTML=`<details class="multi-filter" data-key="names"><summary>Работы: все</summary><input type="search" autocomplete="off" placeholder="Найти работу" aria-label="Найти в списке работ"><button type="button" data-clear>Сбросить</button><div class="multi-options"></div></details><details class="multi-filter" data-key="contractors"><summary>Подрядчики: все</summary><input type="search" autocomplete="off" placeholder="Найти подрядчика" aria-label="Найти в списке подрядчиков"><button type="button" data-clear>Сбросить</button><div class="multi-options"></div></details><label><input type="checkbox" id="calendarFacts"> Факт по дням · календарь</label><label><input type="checkbox" id="quantityColumns"> Выполнено / объём</label>`;host.append(box);box.querySelectorAll('.multi-filter').forEach(d=>{d.querySelector('input').oninput=e=>{for(const l of d.querySelectorAll('.multi-options label'))l.hidden=!l.textContent.toLowerCase().includes(e.target.value.toLowerCase());};d.querySelector('[data-clear]').onclick=()=>{state[d.dataset.key].clear();d.querySelectorAll('input[type=checkbox]').forEach(i=>i.checked=false);caption(d);redraw();};});box.querySelector('#calendarFacts').onchange=()=>redraw();box.querySelector('#quantityColumns').onchange=()=>{document.body.classList.toggle('quantity-columns',quantity());redraw();};compactControls(host);}
+function mount(host,render){redraw=render;if(document.getElementById('workspaceTools'))return;const box=document.createElement('div');box.id='workspaceTools';box.className='workspace-tools';box.innerHTML=`<details class="multi-filter" data-key="names"><summary>Работы: все</summary><input type="search" autocomplete="off" placeholder="Название или номера через ;" aria-label="Найти в списке работ по названию или номерам"><button type="button" data-clear>Сбросить</button><div class="multi-options"></div></details><details class="multi-filter" data-key="contractors"><summary>Подрядчики: все</summary><input type="search" autocomplete="off" placeholder="Найти подрядчика" aria-label="Найти в списке подрядчиков"><button type="button" data-clear>Сбросить</button><div class="multi-options"></div></details><label><input type="checkbox" id="calendarFacts"> Факт по дням · календарь</label><label><input type="checkbox" id="quantityColumns"> Выполнено / объём</label>`;host.append(box);box.querySelectorAll('.multi-filter').forEach(d=>{d.querySelector('input').oninput=e=>{for(const l of d.querySelectorAll('.multi-options label'))l.hidden=!l.textContent.toLowerCase().includes(e.target.value.toLowerCase());};d.querySelector('[data-clear]').onclick=()=>{state[d.dataset.key].clear();d.querySelectorAll('input[type=checkbox]').forEach(i=>i.checked=false);caption(d);redraw();};});box.querySelector('#calendarFacts').onchange=()=>redraw();box.querySelector('#quantityColumns').onchange=()=>{document.body.classList.toggle('quantity-columns',quantity());redraw();};compactControls(host);}
 function caption(d){const n=state[d.dataset.key].size;d.querySelector('summary').textContent=(dimensions.get(d.dataset.key)?.label||(d.dataset.key==='names'?'Работы':'Подрядчики'))+': '+(n?'выбрано '+n:'все');}
 const optionSignatures=new Map;
 function options(tasks,{showNames=true,showContractors=true,candidates={}}={}){
@@ -35,6 +35,17 @@ function options(tasks,{showNames=true,showContractors=true,candidates={}}={}){
    };
    const search=filter.querySelector('input[type="search"]');
    search.oninput({target:search});
+  }
+  if(key==='names'){
+   const search=filter.querySelector('input[type="search"]');
+   search.oninput=()=>{
+    const query=search.value, picker=root.GPR_TASK_PICKER;
+    const match=picker?.workNumbers(query)?picker.workSearch(query,()=>picker.catalog(tasks).numbers,t=>[t.name]):null;
+    const names=match?new Set((candidates.names||available).filter(match).map(t=>t.name)):null;
+    for(const label of filter.querySelectorAll('.multi-options label'))
+     label.hidden=names?!names.has(label.querySelector('input').value):!label.textContent.toLowerCase().includes(query.toLowerCase());
+   };
+   search.oninput();
   }
   filter.querySelectorAll('.multi-options input').forEach(input=>{input.checked=state[key].has(input.value);});
   caption(filter);

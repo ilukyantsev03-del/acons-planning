@@ -434,3 +434,28 @@
 #printRoot[data-row-tint="1"] .report-legend-row-tint { display:inline; }
 .report-page .report-table .report-dates .report-current-dates { color:#172638; font-weight:650; }
 .report-page .report-table .report-dates .report-base-dates { color:#526175; }
+
+/* Section headers stay distinct from task highlighting. */
+#printRoot .report-page[data-start] .report-table tbody .report-group-primary>td {
+ background:#354658!important;
+ color:#fff;
+ border-color:#647789;
+ border-top-color:#354658;
+}
+#printRoot .report-page[data-start] .report-table tbody .report-group-primary>td.report-grid {
+ background:#e1e6eb!important;
+}
+#printRoot .report-page[data-start] .report-table tbody .report-group-primary .report-dates span {
+ color:inherit;
+}
+#printRoot .report-page[data-start] .report-table tbody tr:not(.report-group,.report-auto-gap)+.report-group-primary>td {
+ border-top:1.55mm solid #fff;
+}
+#printRoot .report-page[data-start] .report-table tbody .report-group-nested>td {
+ background:#eef1f4!important;
+ color:#27394b;
+ border-color:#cbd5df;
+}
+#printRoot .report-page[data-start] .report-table tbody .report-group-nested .report-name {
+ padding-left:3mm;
+}
