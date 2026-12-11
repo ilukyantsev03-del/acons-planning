@@ -2,13 +2,55 @@
 (function(root){
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const maxBatch=500;
+ const undoLimit=20;
+ function sameData(a,b){
+  if(a===b)return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  const keys=Object.keys(a);
+  return keys.length===Object.keys(b).length&&keys.every(key=>Object.hasOwn(b,key)&&sameData(a[key],b[key]));
+ }
  function mount(o){
   const button=document.createElement('button');
   button.className='btn';button.type='button';button.textContent='Выбрать работы';button.hidden=true;
   const actions=document.createElement('span');
   actions.className='batch-actions';
   actions.innerHTML='<button class="btn" type="button" data-all>Выбрать видимые</button> <button class="btn" type="button" data-delete></button>';
-  actions.hidden=true;o.mount.append(button,actions);
+  const undo=document.createElement('button');
+  undo.type='button';undo.className='btn';undo.textContent='↶ Отменить действие';undo.hidden=true;
+  const stackBySchedule=new Map();
+  let undoPending=false;
+  const stack=()=>stackBySchedule.get(o.id())||[];
+  function syncUndo(){
+   const entries=stack(),step=entries.at(-1);
+   undo.hidden=!o.canSelect();
+   undo.disabled=undoPending||!step;
+   undo.title=step?step.label+' · шагов: '+entries.length:'Нет действий для отмены';
+  }
+  function record(label,apply,schedule=o.id()){
+   if(!schedule)return;
+   const entries=stackBySchedule.get(schedule)||[];
+   entries.push({label,apply});
+   if(entries.length>undoLimit)entries.shift();
+   stackBySchedule.set(schedule,entries);
+   syncUndo();
+  }
+  undo.onclick=async()=>{
+   if(undoPending||!o.canSelect()||o.blocked?.())return;
+   const schedule=o.id();
+   undoPending=true;syncUndo();
+   try{
+    await o.flush();
+    if(schedule!==o.id()||!o.canEdit()||o.blocked?.())return;
+    const entries=stack(),step=entries.at(-1);
+    if(!step)return;
+    const message=await step.apply();
+    const index=entries.indexOf(step);
+    if(index>=0)entries.splice(index,1);
+    o.notice?.(message||'Действие отменено');
+   }catch(e){(o.notice||alert)(e.message||String(e));}
+   finally{undoPending=false;syncUndo();}
+  };
+  actions.hidden=true;o.mount.append(button,actions,undo);
   const all=actions.querySelector('[data-all]'),remove=actions.querySelector('[data-delete]');
   let manualSelect=false,saving=false,scope='',query='',hideSearchSelection=false,selecting=false,chosen=new Set();
   const inputs=()=>[...o.host.querySelectorAll('[data-batch-task]')];
@@ -32,6 +74,7 @@
    remove.disabled=saving||!chosen.size||chosen.size>maxBatch;
    remove.textContent='Удалить выбранные ('+chosen.size+')';
    remove.title=chosen.size>maxBatch?'За один раз можно удалить до 500 работ':'';
+   syncUndo();
   }
   button.onclick=()=>{manualSelect=!selecting;hideSearchSelection=selecting;chosen.clear();sync();};
   all.onclick=()=>{chosen=chosen.size===inputs().length?new Set():new Set(inputs().map(el=>el.dataset.batchTask));sync();};
@@ -48,17 +91,26 @@
    if(!confirm('Удалить выбранные работы ('+ids.length+')?\n\n'+names.join('\n')+rest+
     '\n\nСвязи с ними будут сняты. Работы останутся в истории.'))return;
    saving=true;sync();
-   try{await run('delete',ids);chosen.clear();manualSelect=false;}
+   try{await deleteTasks(ids);chosen.clear();manualSelect=false;}
    catch(e){alert(e.message||String(e));}
    finally{saving=false;sync();}
   };
-  async function run(action,ids){
+  function deleteTasks(ids){
+   const schedule=o.id();
+   return run('delete',ids,()=>record('Удаление работ ('+ids.length+')',async()=>{
+    const result=await run('restore',ids);
+    return 'Восстановлено работ: '+result.count+
+     (result.missingLinks?' · отсутствующих связей: '+result.missingLinks:'');
+   },schedule));
+  }
+  async function run(action,ids,onSaved){
    const schedule=o.id();
    await o.flush();
    if(o.id()!==schedule||!o.canEdit()||o.blocked?.())throw Error('График изменился или редактирование недоступно.');
    const payload=Object.fromEntries(ids.map(id=>[id,action==='delete'?o.version(id):true]));
    const result=await o.client.rpc('gpr_task_batch',{p_schedule:schedule,p_action:action,p_tasks:payload});
    if(result.error)throw result.error;
+   onSaved?.();
    if(o.id()===schedule)try{await o.refresh();}catch(e){
     alert('Операция сохранена. Обновите страницу для получения текущих данных. '+(e.message||e));
    }
@@ -112,10 +164,10 @@
    state();
   }
   new MutationObserver(sync).observe(o.host,{childList:true});
-  return {sync,archive};
+  return {sync,archive,record,deleteTasks,clearHistory(){stackBySchedule.clear();syncUndo();}};
  }
  function number(t,n,allowed){
   return `<span data-batch-number>${esc(n)}</span>${allowed&&!t.summary?`<input type="checkbox" hidden data-batch-task="${esc(t.id)}" aria-label="Выбрать № ${esc(n)} ${esc(t.name)}">`:''}`;
  }
- root.GPR_TASK_BATCH={mount,number};
+ root.GPR_TASK_BATCH={mount,number,sameData};
 })(window);

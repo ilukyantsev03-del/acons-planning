@@ -720,11 +720,11 @@ function bindDrawer(){
   if($('dDel')) $('dDel').onclick=async()=>{
     const id=draft.id, deps=Object.values(tasks).filter(x=>(x.preds||[]).some(p=>p.id===id));
     if(!confirm(`Удалить работу «${draft.name}»?`+(deps.length?` От неё зависят ${deps.length} работ — связи с ней будут убраны.`:'')))return;
+    const wasDirty=dirty;
     try{
-      for(const d of deps){const c=clone(d);c.preds=c.preds.filter(p=>p.id!==id);await db.collection('tasks').doc(c.id).set(c)}
-      await db.collection('tasks').doc(id).delete();
-      dirty=false;$('drawer').classList.remove('open');ui.sel=null;draft=null;toast('Работа удалена');
-    }catch(e){handleWriteErr(e)}
+      dirty=false;await taskBatch.deleteTasks([id]);
+      $('drawer').classList.remove('open');ui.sel=null;draft=null;toast('Работа удалена');
+    }catch(e){dirty=wasDirty;handleWriteErr(e)}
   };
 }
 // ---- выработки ----
@@ -988,7 +988,7 @@ const cuts=new window.GPR_CUTS.Controller({client,id:()=>store.scheduleId,normal
 },openTask:id=>openDrawer(id),host:$('gwrap'),mount:$('facadeViews'),title:()=>W.title(settings.title),baseId:()=> 'baseline',blocked:()=>{if(dirty){toast('Сначала сохраните или закройте карточку.');return true;}return false;}});
 const taskBatch=window.GPR_TASK_BATCH.mount({
  client,id:()=>store.scheduleId,host:gw,mount:$('calendarControlRow'),
- search:()=>ui.q,
+ search:()=>ui.q,notice:toast,
  canEdit:()=>canWrite&&!store.writing,
  canSelect:()=>canWrite&&facadeView==='gantt'&&!W.facts(),
  version:id=>store.rows.get(store.key('task',id))?.version,
@@ -1007,7 +1007,22 @@ function applyConfirmed(){useData(store.snapshot());cuts.invalidate();render();u
 function makeServerDb(){
   const kind=col=>col==='tasks'?'task':col==='stages'?'stage':'meta';
   const ref=(col,id)=>({id,
-    set:async data=>{if(!canWrite)throw Error('Доступ только на просмотр.');$('saveStatus').textContent='Сохранение…';try{await store.save(kind(col),id,clone(data));applyConfirmed();$('saveStatus').textContent='Сохранено';}catch(e){$('saveStatus').textContent='Не сохранено';throw e;}},
+    set:async data=>{
+      if(!canWrite)throw Error('Доступ только на просмотр.');
+      $('saveStatus').textContent='Сохранение…';
+      const schedule=store.scheduleId,key=store.key(kind(col),id),before=store.rows.get(key)?.data;
+      try{
+        const saved=await store.save(kind(col),id,clone(data));
+        const equal=window.GPR_TASK_BATCH.sameData;
+        if(col==='tasks'&&before&&!equal(before,saved.data))taskBatch.record('Правка «'+saved.data.name+'»',async()=>{
+          if(!equal(store.rows.get(key)?.data,saved.data))throw Error('Работа изменена после этого действия. Обновите график перед отменой.');
+          await store.save('task',id,before);
+          applyConfirmed();
+          if(draft?.id===id){draft=clone(tasks[id]);renderDrawer();}
+        },schedule);
+        applyConfirmed();$('saveStatus').textContent='Сохранено';
+      }catch(e){$('saveStatus').textContent='Не сохранено';throw e;}
+    },
     delete:async()=>{if(!canWrite)throw Error('Доступ только на просмотр.');$('saveStatus').textContent='Удаление…';try{await store.remove(kind(col),id);applyConfirmed();$('saveStatus').textContent='Сохранено';}catch(e){$('saveStatus').textContent='Не сохранено';throw e;}}
   });
   return {collection:col=>({doc:id=>ref(col,id||'gpr-'+crypto.randomUUID())}),doc:path=>{const [col,id]=path.split('/');return ref(col,id);}};
@@ -1064,9 +1079,9 @@ $('loginForm').onsubmit=async event=>{
   catch(error){$('loginError').textContent=error.message||'Не удалось войти';}
   finally{button.disabled=false;}
 };
-$('logoutButton').onclick=async()=>{if(store.writing){toast('Дождитесь сохранения');return;}if(dirty&&!confirm('Выйти без сохранения изменений карточки?'))return;const r=await client.auth.signOut({scope:'local'});if(r.error){toast(r.error.message);return;}canWrite=false;store.canEdit=false;dirty=false;draft=null;$('drawer').classList.remove('open');await refreshAuth();};
+$('logoutButton').onclick=async()=>{if(store.writing){toast('Дождитесь сохранения');return;}if(dirty&&!confirm('Выйти без сохранения изменений карточки?'))return;const r=await client.auth.signOut({scope:'local'});if(r.error){toast(r.error.message);return;}canWrite=false;store.canEdit=false;taskBatch.clearHistory();dirty=false;draft=null;$('drawer').classList.remove('open');await refreshAuth();};
 client.auth.onAuthStateChange(event=>{
- if(event==='SIGNED_OUT'){store.canEdit=false;canWrite=false;cuts.clearPrivateAdjustments();}
+ if(event==='SIGNED_OUT'){store.canEdit=false;canWrite=false;taskBatch.clearHistory();cuts.clearPrivateAdjustments();}
  setTimeout(()=>refreshAuth(),0);
 });
 window.addEventListener('beforeunload',event=>{if(dirty||store.writing){event.preventDefault();event.returnValue='';}});

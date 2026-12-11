@@ -325,10 +325,22 @@ function readEditor(changingParent=false){const t=draft,v=id=>$(id)?.value;t.nam
  t.percent=+v('taskPercent');{t.progressKnown=true;t.progressMode=$('volumeProgress')?.checked?'volume':'percent';for(const k of ['building','block','floor','category','room','roomName'])if($('task-'+k))t[k]=v('task-'+k).trim();}t.vol=v('taskVolume')===''?null:+v('taskVolume');t.unit=v('taskUnit').trim();t.open=+v('taskOpening')||0;if(v('taskResourceName')!==undefined)t.resourceName=v('taskResourceName').trim();t.people=v('taskPeople')===''?null:+v('taskPeople');t.personRate=v('taskRate')===''?null:+v('taskRate');if(t.vol!==null&&(!Number.isFinite(t.vol)||t.vol<0)||t.open<0||t.people!==null&&(!Number.isInteger(t.people)||t.people<0)||t.personRate!==null&&t.personRate<0)throw Error('Проверьте объём, выполненное, людей и выработку.');if(t.actualFinish&&!t.vol)t.percent=100;if(t.vol>0&&t.progressMode!=='percent'){t.percent=C.progress(t);t.progressKnown=true;}
  t.preds=Array.from(document.querySelectorAll('[data-pred]')).map(el=>({id:el.querySelector('.predId').value,type:el.querySelector('.predType').value,lag:+el.querySelector('.predLag').value}));if(!changingParent&&t.preds.some(p=>!p.id))throw Error('Выберите предшественника или удалите пустую связь.');if(new Set(t.preds.map(p=>p.id+'|'+p.type+'|'+p.lag)).size!==t.preds.length)throw Error('Одна и та же связь указана несколько раз.');}
  if(!changingParent){const parent=shown.tasks.find(x=>x.id===t.parent);if(!t.summary&&!live.tasks.some(x=>x.id===t.id&&x.parent===t.parent)&&shown.tasks.some(x=>x.summary&&!x.hidden)&&(!parent||!parent.parent&&shown.tasks.some(x=>x.summary&&x.parent===parent.id&&!x.hidden)))throw Error('Выберите раздел / расположение для работы.');for(const k of ['building','block','floor','category','room','roomName'])if($('task-'+k))t[k]=v('task-'+k).trim();if(isParking()&&!t.summary)readParkingFields(t);if($('entryZone'))t.zone=v('entryZone').trim();if($('entryBuilding'))t.building=v('entryBuilding').trim();if(isLifts()&&t.summary&&shown.tasks.find(x=>x.id===t.parent)?.parent==null)t.building=t.name;if($('entryBefore'))E.place(shown.tasks,t,v('entryBefore'));}if(isCombined())window.GPR_COMBINED.read(t,document,!changingParent);return t;}
-async function commit(next,label,{inline=false}={}){if(!owner||historical)throw Error('Доступ только на просмотр.');if(busy)throw Error('Дождитесь сохранения.');Core.rollup(next,today);C.validate(next);const oldTasks=new Map(live.tasks.map(t=>[t.id,t])),newTasks=new Map(next.tasks.map(t=>[t.id,t])),changes=[];for(const[id,t]of newTasks)if(!same(t,oldTasks.get(id)))changes.push({kind:'task',id,version:versions.get('task/'+id)||null,data:t});for(const[id]of oldTasks)if(!newTasks.has(id))changes.push({kind:'task',id,version:versions.get('task/'+id),op:'delete'});if(!changes.length)return;
+async function commit(next,label,{inline=false,recordUndo=true}={}){if(!owner||historical)throw Error('Доступ только на просмотр.');if(busy)throw Error('Дождитесь сохранения.');Core.rollup(next,today);C.validate(next);const oldTasks=new Map(live.tasks.map(t=>[t.id,t])),newTasks=new Map(next.tasks.map(t=>[t.id,t])),changes=[];for(const[id,t]of newTasks)if(!same(t,oldTasks.get(id)))changes.push({kind:'task',id,version:versions.get('task/'+id)||null,data:t});for(const[id]of oldTasks)if(!newTasks.has(id))changes.push({kind:'task',id,version:versions.get('task/'+id),op:'delete'});if(!changes.length)return;
  busy=true;setAccess();
  try{
   const result=await response(client.rpc('gpr_mockup_save',{p_schedule:sid,p_revision:revision,p_changes:changes,p_baseline_name:null}));
+  if(recordUndo){
+   const step=changes.map(({id})=>({id,before:oldTasks.get(id),after:newTasks.get(id)}));
+   taskBatch.record(label||'Правка графика',async()=>{
+    const next=C.copy(live),by=new Map(next.tasks.map(t=>[t.id,t]));
+    for(const {id,before,after} of step){
+     if(!window.GPR_TASK_BATCH.sameData(by.get(id),after))throw Error('Работа изменена после этого действия. Обновите график перед отменой.');
+     if(before)by.set(id,C.copy(before));else by.delete(id);
+    }
+    next.tasks=[...by.values()];
+    await commit(next,'Действие отменено',{recordUndo:false});
+   });
+  }
   if(inline){
    revision=result.revision;
    const rows=await paginate(()=>client.from('gpr_items').select('id,data,version').eq('schedule_id',sid).eq('kind','task').order('id'));
@@ -381,6 +393,7 @@ const cuts=new window.GPR_CUTS.Controller({client,id:()=>sid,normalize:d=>mockCu
 const taskBatch=window.GPR_TASK_BATCH.mount({
  client,id:()=>sid,host:$('workspace'),mount:$('calendarControlRow'),
  search:()=>$('search').value,
+ notice:message=>{$('saveStatus').textContent=message;},
  canEdit:()=>owner&&!busy&&!historical,
  canSelect:()=>owner&&!historical&&view==='gantt'&&!W.facts(),
  version:id=>versions.get('task/'+id),blocked:()=>{if(!dirty)return false;error(Error('Сначала сохраните или закройте карточку.'));return true;},
@@ -450,7 +463,7 @@ $('login').onclick=()=>{$('authError').textContent='';$('authDialog').showModal(
 $('logout').onclick=async()=>{if(busy)return;if(dirty&&!confirm('Выйти без сохранения?'))return;await response(client.auth.signOut({scope:'local'}));session=null;if(isPrivate())lockPrivate();closeEditor(true);await load().catch(error);};
 client.auth.onAuthStateChange?.(event=>{
  if(event!=='SIGNED_OUT')return;
- session=null;owner=false;cuts.clearPrivateAdjustments();
+ session=null;owner=false;taskBatch.clearHistory();cuts.clearPrivateAdjustments();
  if(isPrivate())lockPrivate();else setAccess();
 });
 window.addEventListener('beforeunload',e=>{if(dirty||busy){e.preventDefault();e.returnValue='';}});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&draft)closeEditor();});
