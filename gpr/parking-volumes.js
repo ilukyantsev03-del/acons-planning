@@ -373,7 +373,7 @@ function print(ctx,settings=dailyPrintSettings,titleDraft={}){
   <button type="button" class="btn dark" id="paPrintNow">Печать / Сохранить PDF</button>
   <button type="button" class="btn" id="paPrintClose">Закрыть</button></div>`+chunks.map((body,i)=>`<section class="report-page parking-report${single?' pa-single-sheet':''}${summary?'':' pa-daily-sheet'}"
    data-paper="${layout.paper}" style="width:${layout.width}mm">
-   <header><h1>${esc(titleDraft.title||initialTitle)}</h1><span>Состояние на ${fmt(ctx.asOf)}</span></header>
+   <header><h1>${esc(titleDraft.title||initialTitle)}</h1><div data-report-period>Состояние на ${fmt(ctx.asOf)}</div></header>
    ${body}<footer><span>Воскресенье — выходной. Расчёт по текущим срокам и заполненным объёмам.</span><span>Лист ${i+1} из ${chunks.length}</span></footer>
   </section>`).join('');
  let style=doc.getElementById('printPageStyle');
@@ -422,7 +422,13 @@ function print(ctx,settings=dailyPrintSettings,titleDraft={}){
    fitTitle();
   }
  });
- doc.getElementById('paPrintNow').onclick=()=>root.print();
+ const printButton=doc.getElementById('paPrintNow');
+ root.GPR_REPORT.mountPrintLogo(rootEl,printButton,checked=>{
+  titleDraft.showLogo=checked;
+  fitTitle();
+ },titleDraft.showLogo);
+ if(titleDraft.showLogo)fitTitle();
+ printButton.onclick=()=>root.GPR_REPORT.printWithLogo(doc);
  doc.getElementById('paPrintClose').onclick=()=>root.GPR_REPORT.close(doc);
 }
 root.GPR_PARKING_VOLUMES={state,classify,volume,workingDays,distributed,completed,allocation,monthsBetween,interval,analyze,dailyData,dailyGroups,render,openPrint,print};if(typeof module!=='undefined')module.exports=root.GPR_PARKING_VOLUMES;

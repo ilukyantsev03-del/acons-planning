@@ -522,9 +522,40 @@ function fitPages(document){const root=document.getElementById('printRoot'),page
 let flushPrintLayout=()=>{};
 function rootWindow(){return typeof window!=='undefined'?window:globalThis;}
 function prepare(document,rows,options,keepToolbar=false){options.progressHasQuantity=!options.showQuantity&&rows.some(t=>t.progressQuantity);if(isCombinedPrint(options))options.combinedMetricRows=rows.metricRows||rows;options.dependencyRows=rows.dependencyRows||rows;options.criticalSource=rows.criticalSource||options.dependencyRows;const printable=options.showTaskNumbers!==false||options.showPredecessors||options.showSuccessors||isReadableMockup(options)?dependencyRows(rows,options.dependencyRows):rows;const pages=plan(printable,options.start,options.end,options.paper,options.span,options.mode,options.targetPages,options);if(options.showMetrics||options.showOverallProgress)options.metrics=metrics(rows.metricRows||rows,{...options.metricHistory,asOf:options.today});const root=document.getElementById('printRoot');const {markup,count}=scheduleReport(pages,options);if(keepToolbar)replacePages(root,markup);else root.innerHTML=markup;let style=document.getElementById('printPageStyle');if(!style){style=document.createElement('style');style.id='printPageStyle';document.head.appendChild(style);}root.dataset.rowTint=options.showRowTint?'1':'0';root.dataset.orientation=paperOrientation(options);root.dataset.paper=options.paper==='A4'?'A4':'A3';style.textContent=`@page{size:${root.dataset.paper} ${root.dataset.orientation};margin:10mm}`;root.dataset.links=options.showLinks||options.showCriticalPath||options.showCriticalAppendix?'1':'0';root.dataset.allLinks=options.showLinks?'1':'0';document.getElementById('printRoot').dataset.fit=options.targetPages||options.fillHeight?'1':'0';root.dataset.fillHeight=options.fillHeight?'1':'0';root.dataset.autoSpacing=options.autoSpacing===false?'0':'1';if(document.getElementById('printRoot').getClientRects?.().length){fitPages(document);drawLinks(document);}return count;}
+function syncPrintLogo(root){
+ const logo=root.querySelector('.report-logo');
+ const page=root.querySelector(':scope > .report-page');
+ const period=page&&!page.classList.contains('no-report-header')&&
+  page.querySelector(':scope > header > .report-period, :scope > header > [data-report-period]');
+ if(!period||!root.querySelector('#reportShowLogo')?.checked){logo?.remove();return;}
+ if(logo?.parentElement===period)return;
+ logo?.remove();
+ const image=root.ownerDocument.createElement('img');
+ image.className='report-logo';
+ image.alt='Power projects';
+ image.src='assets/power-projects-logo.jpg';
+ period.prepend(image);
+}
+function mountPrintLogo(root,button,onChange,checked=false){
+ const page=root.querySelector(':scope > .report-page');
+ if(!page||page.classList.contains('no-report-header'))return;
+ button.insertAdjacentHTML('beforebegin',`<label class="report-width-control"><input type="checkbox" id="reportShowLogo" ${checked?'checked':''}> Показывать логотип</label>`);
+ const toggle=root.querySelector('#reportShowLogo');
+ toggle.onchange=()=>{
+  syncPrintLogo(root);
+  onChange(toggle.checked);
+ };
+ syncPrintLogo(root);
+}
+async function printWithLogo(document){
+ const logo=document.querySelector('#printRoot .report-logo');
+ if(logo?.decode)await logo.decode().catch(()=>{logo.remove();});
+ document.defaultView.print();
+}
 function replacePages(root,markup){
  for(const page of root.querySelectorAll(':scope > .report-page'))page.remove();
  root.insertAdjacentHTML('beforeend',markup);
+ syncPrintLogo(root);
 }
 function close(document){
  document.body.classList.remove('report-preview');
@@ -668,7 +699,14 @@ function preview(document,rows,options){
   if(frame!==null)window.cancelAnimationFrame(frame);frame=window.requestAnimationFrame(()=>{frame=null;applyWidth();});
  };
  if(options.mode==='dynamics'&&options.layout!=='fit'){pages=rootWindow().GPR_CUTS.repaginate(document,rows,options);root.querySelector('.report-actions>b').textContent='Предпросмотр · '+(options.paper||'A3')+' · Листов: '+pages;}if(isReadableMockup(options)&&options.layout!=='fit'){pages=repaginateMockup(document,rows,options);root.querySelector('.report-actions>b').textContent='Предпросмотр · '+(options.paper||'A3')+' · Листов: '+pages;}fitPages(document);drawLinks(document);sizeInfo();
- flushPrintLayout=()=>{if(frame!==null){window.cancelAnimationFrame(frame);frame=null;applyWidth();}};document.getElementById('reportPrint').onclick=()=>{flushPrintLayout();window.print();};
+ const printButton=document.getElementById('reportPrint');
+ const refreshLayout=()=>{
+  if(frame!==null){window.cancelAnimationFrame(frame);frame=null;}
+  applyWidth();
+ };
+ mountPrintLogo(root,printButton,refreshLayout);
+ flushPrintLayout=()=>{if(frame!==null)refreshLayout();};
+ printButton.onclick=()=>{flushPrintLayout();return printWithLogo(document);};
  document.getElementById('reportClose').onclick=()=>{if(frame!==null)window.cancelAnimationFrame(frame);flushPrintLayout=()=>{};close(document);};return pages;
 }
 if(typeof window!=='undefined'){
@@ -681,7 +719,7 @@ if(typeof window!=='undefined'){
   if(document.body.classList.contains('report-preview'))drawLinks(document);
  }));
 }
-root.GPR_REPORT={sheetSize,calendarSpan,clearAutoSpacing,autoSpacing,isCombinedPrint,combinedRows,combinedPlan,combinedPageOptions,markContinuations,isReadableMockup,mockupFontSize,mockupPart,readableMockupPlan,repaginateMockup,barThickness,fittedBarThickness,fitBarThickness,calendarArtwork,ganttWidth,timelineColumns,dependencyColumns,dependencyRows,dependencyCell,dependencyLegend,overallProgressHtml,reportMetricsHtml,refreshGroups,metrics,metricsHtml,progressValue,sectionRows,finishingRows,calendarScale,overlaps,filterRows,plan,html,printHeading,prepare,preview,close,replacePages,drawLinks,fitPages};if(typeof module!=='undefined')module.exports=root.GPR_REPORT;
+root.GPR_REPORT={sheetSize,calendarSpan,clearAutoSpacing,autoSpacing,isCombinedPrint,combinedRows,combinedPlan,combinedPageOptions,markContinuations,isReadableMockup,mockupFontSize,mockupPart,readableMockupPlan,repaginateMockup,barThickness,fittedBarThickness,fitBarThickness,calendarArtwork,ganttWidth,timelineColumns,dependencyColumns,dependencyRows,dependencyCell,dependencyLegend,overallProgressHtml,reportMetricsHtml,refreshGroups,metrics,metricsHtml,progressValue,sectionRows,finishingRows,calendarScale,overlaps,filterRows,plan,html,printHeading,prepare,preview,close,replacePages,drawLinks,fitPages,mountPrintLogo,printWithLogo};if(typeof module!=='undefined')module.exports=root.GPR_REPORT;
 })(typeof window!=='undefined'?window:globalThis);
 
 
