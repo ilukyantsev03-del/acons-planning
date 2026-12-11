@@ -988,6 +988,7 @@ const cuts=new window.GPR_CUTS.Controller({client,id:()=>store.scheduleId,normal
 },openTask:id=>openDrawer(id),host:$('gwrap'),mount:$('facadeViews'),title:()=>W.title(settings.title),baseId:()=> 'baseline',blocked:()=>{if(dirty){toast('Сначала сохраните или закройте карточку.');return true;}return false;}});
 const taskBatch=window.GPR_TASK_BATCH.mount({
  client,id:()=>store.scheduleId,host:gw,mount:$('calendarControlRow'),
+ search:()=>ui.q,
  canEdit:()=>canWrite&&!store.writing,
  canSelect:()=>canWrite&&facadeView==='gantt'&&!W.facts(),
  version:id=>store.rows.get(store.key('task',id))?.version,

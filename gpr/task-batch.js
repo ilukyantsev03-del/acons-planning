@@ -10,27 +10,30 @@
   actions.innerHTML='<button class="btn" type="button" data-all>Выбрать видимые</button> <button class="btn" type="button" data-delete></button>';
   actions.hidden=true;o.mount.append(button,actions);
   const all=actions.querySelector('[data-all]'),remove=actions.querySelector('[data-delete]');
-  let selecting=false,saving=false,scope='',chosen=new Set();
+  let manualSelect=false,saving=false,scope='',query='',hideSearchSelection=false,selecting=false,chosen=new Set();
   const inputs=()=>[...o.host.querySelectorAll('[data-batch-task]')];
   function sync(){
    const key=o.id();
-   if(key!==scope){scope=key;selecting=false;chosen.clear();}
+   if(key!==scope){scope=key;manualSelect=false;query='';hideSearchSelection=false;chosen.clear();}
    const checkboxes=inputs();
    button.hidden=!o.canSelect();
-   if(button.hidden){selecting=false;chosen.clear();}
+   const search=String(o.search?.()??'').trim();
+   if(search!==query){query=search;hideSearchSelection=false;}
+   if(button.hidden){manualSelect=false;chosen.clear();}
+   selecting=!button.hidden&&(manualSelect||!!(query&&checkboxes.length&&!hideSearchSelection));
+   o.host.classList.toggle('batch-selecting',selecting);
    const visible=new Set(checkboxes.map(el=>el.dataset.batchTask));
    for(const id of chosen)if(!visible.has(id))chosen.delete(id);
    for(const el of checkboxes){el.hidden=!selecting;el.checked=chosen.has(el.dataset.batchTask);el.disabled=saving;}
-   for(const el of o.host.querySelectorAll('[data-batch-number]'))el.hidden=selecting;
    actions.hidden=!selecting;
-   button.textContent=selecting?'Отменить выбор':'Выбрать работы';
+   button.textContent=selecting?'Скрыть выбор':'Выбрать работы';
    button.disabled=saving;all.disabled=saving||!checkboxes.length;
    all.textContent=visible.size&&visible.size===chosen.size?'Снять выбор':'Выбрать видимые';
    remove.disabled=saving||!chosen.size||chosen.size>maxBatch;
    remove.textContent='Удалить выбранные ('+chosen.size+')';
    remove.title=chosen.size>maxBatch?'За один раз можно удалить до 500 работ':'';
   }
-  button.onclick=()=>{selecting=!selecting;chosen.clear();sync();};
+  button.onclick=()=>{manualSelect=!selecting;hideSearchSelection=selecting;chosen.clear();sync();};
   all.onclick=()=>{chosen=chosen.size===inputs().length?new Set():new Set(inputs().map(el=>el.dataset.batchTask));sync();};
   o.host.addEventListener('change',e=>{
    const id=e.target.dataset.batchTask;if(!id||!selecting)return;
@@ -39,9 +42,13 @@
   remove.onclick=async()=>{
    if(saving||!o.canSelect()||!chosen.size||chosen.size>maxBatch||o.blocked?.())return;
    const ids=[...chosen];
-   if(!confirm('Удалить выбранные работы ('+ids.length+')? Связи с ними будут сняты. Работы останутся в истории.'))return;
+   const names=inputs().filter(box=>chosen.has(box.dataset.batchTask)).slice(0,5)
+    .map(box=>box.getAttribute('aria-label').replace(/^Выбрать /,''));
+   const rest=ids.length>names.length?'\n… и ещё '+(ids.length-names.length):'';
+   if(!confirm('Удалить выбранные работы ('+ids.length+')?\n\n'+names.join('\n')+rest+
+    '\n\nСвязи с ними будут сняты. Работы останутся в истории.'))return;
    saving=true;sync();
-   try{await run('delete',ids);chosen.clear();selecting=false;}
+   try{await run('delete',ids);chosen.clear();manualSelect=false;}
    catch(e){alert(e.message||String(e));}
    finally{saving=false;sync();}
   };

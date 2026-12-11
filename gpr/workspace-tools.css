@@ -94,3 +94,9 @@ html[data-theme="dark"]{--sunday-ink:#ff8585;--sunday-bg:rgba(248,113,113,.11)}
 .batch-archive [data-list] small{display:block;color:#526174}
 
 .inp.work-search { width:228px; max-width:100%; min-width:0; }
+
+.batch-selecting :is(.mock-work-number,.facade-work-number):has([data-batch-task]) {
+ display:flex; flex-direction:column; justify-content:center; align-items:center; gap:1px;
+ line-height:1;
+}
+.batch-selecting [data-batch-number] { font-size:9px; }

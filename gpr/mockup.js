@@ -380,6 +380,7 @@ async function saveCutComment(id,value){
 const cuts=new window.GPR_CUTS.Controller({client,id:()=>sid,normalize:d=>mockCutRows(d),isParking,updateFilters:refreshWorkOptions,visible:d=>mockCutRows(d,true),printPeriod:()=>{const p=$('periodOnly').checked&&calendarPeriod();return p&&p.a+'/'+p.b;},metricRows:d=>mockCutRows(d,true,true),canEdit:()=>owner&&!busy,canSeeAdjustments:()=>owner,saveComment:saveCutComment,archiveTasks:id=>taskBatch.archive(id),onBaselineChanged:record=>record.id===$('baselineSelect').value?selectBase():undefined,openTask:id=>openEditor(id),host:$('workspace'),mount:$('views').parentElement,title:()=>W.title(live?.settings.title||'График работ'),baseId:async()=>{await loadBaselines();return $('baselineSelect').value;},blocked:()=>{if(dirty){error(Error('Сначала сохраните или закройте карточку.'));return true;}return false;}});
 const taskBatch=window.GPR_TASK_BATCH.mount({
  client,id:()=>sid,host:$('workspace'),mount:$('calendarControlRow'),
+ search:()=>$('search').value,
  canEdit:()=>owner&&!busy&&!historical,
  canSelect:()=>owner&&!historical&&view==='gantt'&&!W.facts(),
  version:id=>versions.get('task/'+id),blocked:()=>{if(!dirty)return false;error(Error('Сначала сохраните или закройте карточку.'));return true;},
