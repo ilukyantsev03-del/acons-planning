@@ -523,33 +523,41 @@ let flushPrintLayout=()=>{};
 function rootWindow(){return typeof window!=='undefined'?window:globalThis;}
 function prepare(document,rows,options,keepToolbar=false){options.progressHasQuantity=!options.showQuantity&&rows.some(t=>t.progressQuantity);if(isCombinedPrint(options))options.combinedMetricRows=rows.metricRows||rows;options.dependencyRows=rows.dependencyRows||rows;options.criticalSource=rows.criticalSource||options.dependencyRows;const printable=options.showTaskNumbers!==false||options.showPredecessors||options.showSuccessors||isReadableMockup(options)?dependencyRows(rows,options.dependencyRows):rows;const pages=plan(printable,options.start,options.end,options.paper,options.span,options.mode,options.targetPages,options);if(options.showMetrics||options.showOverallProgress)options.metrics=metrics(rows.metricRows||rows,{...options.metricHistory,asOf:options.today});const root=document.getElementById('printRoot');const {markup,count}=scheduleReport(pages,options);if(keepToolbar)replacePages(root,markup);else root.innerHTML=markup;let style=document.getElementById('printPageStyle');if(!style){style=document.createElement('style');style.id='printPageStyle';document.head.appendChild(style);}root.dataset.rowTint=options.showRowTint?'1':'0';root.dataset.orientation=paperOrientation(options);root.dataset.paper=options.paper==='A4'?'A4':'A3';style.textContent=`@page{size:${root.dataset.paper} ${root.dataset.orientation};margin:10mm}`;root.dataset.links=options.showLinks||options.showCriticalPath||options.showCriticalAppendix?'1':'0';root.dataset.allLinks=options.showLinks?'1':'0';document.getElementById('printRoot').dataset.fit=options.targetPages||options.fillHeight?'1':'0';root.dataset.fillHeight=options.fillHeight?'1':'0';root.dataset.autoSpacing=options.autoSpacing===false?'0':'1';if(document.getElementById('printRoot').getClientRects?.().length){fitPages(document);drawLinks(document);}return count;}
 function syncPrintLogo(root){
- const logo=root.querySelector('.report-logo');
- const page=root.querySelector(':scope > .report-page');
- const period=page&&!page.classList.contains('no-report-header')&&
-  page.querySelector(':scope > header > .report-period, :scope > header > [data-report-period]');
- if(!period||!root.querySelector('#reportShowLogo')?.checked){logo?.remove();return;}
- if(logo?.parentElement===period)return;
- logo?.remove();
- const image=root.ownerDocument.createElement('img');
- image.className='report-logo';
- image.alt='Power projects';
- image.src='assets/power-projects-logo.jpg';
- period.prepend(image);
+ const toggle=root.querySelector('#reportShowLogo');
+ if(!toggle)return;
+ for(const header of root.querySelectorAll(':scope > .report-page:not(.no-report-header) > header')){
+  let brand=header.querySelector(':scope > .report-brand');
+  if(!brand){
+   const period=header.querySelector(':scope > .report-period, :scope > [data-report-period]');
+   if(!period)continue;
+   brand=root.ownerDocument.createElement('div');
+   brand.className='report-brand';
+   period.before(brand);
+   brand.append(period);
+  }
+  const logo=brand.querySelector('.report-logo');
+  if(!toggle.checked){logo?.remove();continue;}
+  if(logo)continue;
+  const image=root.ownerDocument.createElement('img');
+  image.className='report-logo';
+  image.alt='Power projects';
+  image.src='assets/power-projects-logo.jpg';
+  brand.append(image);
+ }
 }
 function mountPrintLogo(root,button,onChange,checked=false){
- const page=root.querySelector(':scope > .report-page');
- if(!page||page.classList.contains('no-report-header'))return;
+ if(!root.querySelector(':scope > .report-page:not(.no-report-header) > header'))return;
  button.insertAdjacentHTML('beforebegin',`<label class="report-width-control"><input type="checkbox" id="reportShowLogo" ${checked?'checked':''}> Показывать логотип</label>`);
  const toggle=root.querySelector('#reportShowLogo');
  toggle.onchange=()=>{
   syncPrintLogo(root);
-  onChange(toggle.checked);
+  onChange?.(toggle.checked);
  };
  syncPrintLogo(root);
 }
 async function printWithLogo(document){
- const logo=document.querySelector('#printRoot .report-logo');
- if(logo?.decode)await logo.decode().catch(()=>{logo.remove();});
+ const logos=[...document.querySelectorAll('#printRoot .report-logo')];
+ await Promise.all(logos.map(logo=>logo.decode?.().catch(()=>{logo.remove();})));
  document.defaultView.print();
 }
 function replacePages(root,markup){
@@ -698,14 +706,10 @@ function preview(document,rows,options){
   const setting=document.getElementById('printGanttWidth');if(setting){setting.value=slider.value;document.getElementById('printGanttWidthValue').textContent=slider.value+'% · таблица '+(100-slider.value)+'%';}
   if(frame!==null)window.cancelAnimationFrame(frame);frame=window.requestAnimationFrame(()=>{frame=null;applyWidth();});
  };
- if(options.mode==='dynamics'&&options.layout!=='fit'){pages=rootWindow().GPR_CUTS.repaginate(document,rows,options);root.querySelector('.report-actions>b').textContent='Предпросмотр · '+(options.paper||'A3')+' · Листов: '+pages;}if(isReadableMockup(options)&&options.layout!=='fit'){pages=repaginateMockup(document,rows,options);root.querySelector('.report-actions>b').textContent='Предпросмотр · '+(options.paper||'A3')+' · Листов: '+pages;}fitPages(document);drawLinks(document);sizeInfo();
  const printButton=document.getElementById('reportPrint');
- const refreshLayout=()=>{
-  if(frame!==null){window.cancelAnimationFrame(frame);frame=null;}
-  applyWidth();
- };
- mountPrintLogo(root,printButton,refreshLayout);
- flushPrintLayout=()=>{if(frame!==null)refreshLayout();};
+ mountPrintLogo(root,printButton);
+ if(options.mode==='dynamics'&&options.layout!=='fit'){pages=rootWindow().GPR_CUTS.repaginate(document,rows,options);root.querySelector('.report-actions>b').textContent='Предпросмотр · '+(options.paper||'A3')+' · Листов: '+pages;}if(isReadableMockup(options)&&options.layout!=='fit'){pages=repaginateMockup(document,rows,options);root.querySelector('.report-actions>b').textContent='Предпросмотр · '+(options.paper||'A3')+' · Листов: '+pages;}fitPages(document);drawLinks(document);sizeInfo();
+ flushPrintLayout=()=>{if(frame!==null){window.cancelAnimationFrame(frame);frame=null;applyWidth();}};
  printButton.onclick=()=>{flushPrintLayout();return printWithLogo(document);};
  document.getElementById('reportClose').onclick=()=>{if(frame!==null)window.cancelAnimationFrame(frame);flushPrintLayout=()=>{};close(document);};return pages;
 }

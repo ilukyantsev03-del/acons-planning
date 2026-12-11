@@ -423,11 +423,8 @@ function print(ctx,settings=dailyPrintSettings,titleDraft={}){
   }
  });
  const printButton=doc.getElementById('paPrintNow');
- root.GPR_REPORT.mountPrintLogo(rootEl,printButton,checked=>{
-  titleDraft.showLogo=checked;
-  fitTitle();
- },titleDraft.showLogo);
- if(titleDraft.showLogo)fitTitle();
+ root.GPR_REPORT.mountPrintLogo(rootEl,printButton,checked=>{titleDraft.showLogo=checked;},titleDraft.showLogo);
+ fitTitle();
  printButton.onclick=()=>root.GPR_REPORT.printWithLogo(doc);
  doc.getElementById('paPrintClose').onclick=()=>root.GPR_REPORT.close(doc);
 }

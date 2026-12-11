@@ -394,3 +394,27 @@ test('Schedule print distinguishes nested headings and can flatten to work rows 
   assert.deepEqual([...doc.querySelectorAll('tr[data-report-id]')].map(tr=>tr.dataset.reportId),['work']);
  }
 });
+
+test('Print logo follows every visible header when preview pages are rebuilt',()=>{
+ const {parseHTML}=require('linkedom');
+ const {document}=parseHTML('<main id="printRoot"><button id="print">Печать</button></main>');
+ const root=document.querySelector('main');
+ const headers='<section class="report-page"><header><h1>График</h1><div class="report-period">Интервал</div></header></section>'+
+  '<section class="report-page report-critical-appendix"><header><h1>Критический путь</h1><div class="report-period">Интервал</div></header></section>'+
+  '<section class="report-page no-report-header"><header><div class="report-period">Скрытая шапка</div></header></section>';
+ R.replacePages(root,headers);
+ R.mountPrintLogo(root,document.getElementById('print'));
+ const toggle=document.getElementById('reportShowLogo');
+ assert.equal(root.querySelectorAll('.report-brand').length,2);
+ assert.equal(root.querySelectorAll('.report-logo').length,0);
+ toggle.checked=true;
+ toggle.onchange();
+ assert.equal(root.querySelectorAll('.report-logo').length,2);
+ assert.equal(root.querySelector('.report-critical-appendix .report-logo').previousElementSibling.className,'report-period');
+ R.replacePages(root,headers);
+ assert.equal(root.querySelectorAll('.report-logo').length,2);
+ toggle.checked=false;
+ toggle.onchange();
+ assert.equal(root.querySelectorAll('.report-logo').length,0);
+ assert.equal(root.querySelectorAll('.report-brand').length,2);
+});
