@@ -41,6 +41,33 @@ test('Fixed bar thickness is the default on every Gantt page and can be disabled
 test('Thickness settings are bounded and cannot inject page styles',()=>{assert.equal(R.barThickness({}),2);assert.equal(R.barThickness({barThickness:0}),1);assert.equal(R.barThickness({barThickness:10}),3);assert.equal(R.barThickness({barThickness:'invalid;display:none'}),2);});
 test('Document-wide thickness stays fixed in taller rows and only shrinks for a densely fitted sheet',()=>{for(const minRow of [4,8,18,40])assert.equal(R.fittedBarThickness(2,minRow),2);assert(Math.abs(R.fittedBarThickness(2,2.5)-1.6)<1e-9);assert.equal(R.fittedBarThickness(2,Infinity),2);});
 
+test('Main Gantt and critical appendix fit bar thickness independently',()=>{
+ const {parseHTML}=require('linkedom');
+ const {document}=parseHTML('<html><head></head><body><main id="printRoot"></main></body></html>');
+ const o={...options,mode:'gantt',start:full[0].start,end:full[0].finish,barThickness:1.5,
+  criticalIds:new Set([full[0].id])};
+ const thicknesses=(showCriticalAppendix,mainHeight,appendixHeight)=>{
+  R.prepare(document,full,{...o,showCriticalAppendix});
+  const sheets=[...document.querySelectorAll('.report-fixed-bars')];
+  for(const sheet of sheets){
+   Object.defineProperty(sheet,'offsetWidth',{value:R.sheetSize(o.paper).width});
+   const height=sheet.classList.contains('report-critical-appendix')?appendixHeight:mainHeight;
+   for(const cell of sheet.querySelectorAll('td.report-grid'))cell.getBoundingClientRect=()=>({height});
+  }
+  R.fitBarThickness(document);
+  const root=document.getElementById('printRoot'),property='--report-bar-render-height';
+  return sheets.map(sheet=>{
+   const height=sheet.style.getPropertyValue(property)||root.style.getPropertyValue(property);
+   return Math.round(Number.parseFloat(height)*100)/100;
+  });
+ };
+ assert.deepEqual(thicknesses(false,4),[1.5]);
+ assert.deepEqual(thicknesses(true,4,4),[1.5,2]);
+ assert.deepEqual(thicknesses(true,4,1.9),[1.5,1]);
+ assert.deepEqual(thicknesses(true,1.9,4),[1,2]);
+ assert.deepEqual(thicknesses(false,4),[1.5]);
+});
+
 const trial={...options,profile:'mockup-block2',mockupReadable:true,mockupFontSize:10,layout:'readable',ganttWidth:40,showDuration:false,showShift:false,showContext:false,showOverallProgress:true};
 test('Readable presentation is restricted to the exact mockup graph and Gantt mode',()=>{assert(R.isReadableMockup(trial));for(const profile of ['facade','finishing-main','parking-main','lifts-main','future'])assert(!R.isReadableMockup({...trial,profile}));for(const mode of ['facts','cut','dynamics'])assert(!R.isReadableMockup({...trial,mode}));assert(!R.isReadableMockup({...trial,mockupReadable:false}));});
 test('Mockup compact header and full dates preserve source dates and keep other print profiles unchanged',()=>{const source=JSON.stringify(full),o={...trial,mode:'gantt',metrics:R.metrics(full),date:'26.11.26'},h=R.html(pages(full),o);assert(h.includes('report-protect-font'));assert(h.includes('report-compact-status'));assert(!h.includes('report-progress-track'));assert(h.includes('25.11.26 — 30.11.26'));assert(h.includes('--report-readable-font:10pt'));assert.equal(JSON.stringify(full),source);for(const profile of ['facade','finishing-main','parking-main','lifts-main']){const normal=R.html(pages(full),{...o,profile});assert(!normal.includes('report-protect-font'));assert(normal.includes('25.11.26 — 30.11.26'));assert(normal.includes('report-progress-track'));}});

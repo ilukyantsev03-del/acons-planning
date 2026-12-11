@@ -137,7 +137,25 @@ function overallProgressHtml(o){if(isReadableMockup(o)){const n=o.metrics?.progr
 function reportMetricsHtml(o){if(!o.showMetrics)return '';const h=metricsHtml(o.metrics);return o.showOverallProgress?h.replace(/<div title="Готовность полного состава[\s\S]*?<\/div>/,'').replace('class="report-metrics"','class="report-metrics report-metrics-without-progress"'):h;}
 function barThickness(o){const n=Number(o.barThickness??2);return Number.isFinite(n)?Math.max(1,Math.min(3,n)):2;}
 function fittedBarThickness(requested,minRowHeightMM){return Math.min(requested,Math.max(.35,minRowHeightMM-.9));}
-function fitBarThickness(document){const root=document.getElementById('printRoot'),pages=[...root.querySelectorAll('.report-fixed-bars')];if(!pages.length)return;let height=Infinity,requested=2;for(const page of pages){requested=Number(page.dataset.barThickness)||2;const unit=page.offsetWidth/sheetSize(page.dataset.paper,root.dataset.orientation).width;if(!unit)continue;for(const cell of page.querySelectorAll('td.report-grid'))if(cell.querySelector('.report-bar'))height=Math.min(height,cell.getBoundingClientRect().height/unit);}root.style.setProperty('--report-bar-render-height',fittedBarThickness(requested,height)+'mm');}
+function fitBarThickness(document){
+ const root=document.getElementById('printRoot');
+ const main={pages:[],minRowHeight:Infinity},appendix={pages:[],minRowHeight:Infinity};
+ for(const page of root.querySelectorAll('.report-fixed-bars')){
+  const group=page.classList.contains('report-critical-appendix')?appendix:main;
+  group.pages.push(page);
+  const unit=page.offsetWidth/sheetSize(page.dataset.paper,root.dataset.orientation).width;
+  if(!unit)continue;
+  for(const cell of page.querySelectorAll('td.report-grid')){
+   if(cell.querySelector('.report-bar'))group.minRowHeight=Math.min(group.minRowHeight,cell.getBoundingClientRect().height/unit);
+  }
+ }
+ for(const {pages,minRowHeight} of [main,appendix]){
+  for(const page of pages){
+   const height=fittedBarThickness(barThickness(page.dataset),minRowHeight);
+   page.style.setProperty('--report-bar-render-height',height+'mm');
+  }
+ }
+}
 function ganttWidth(o){const n=Number(o.ganttWidth);return o.ganttWidth==null||o.ganttWidth===''||!Number.isFinite(n)?null:Math.max(20,Math.min(65,n));}
 const contractorWidth=10;
 function contractorCell(t){return `<td class="report-contractor">${t.summary?'':esc(t.contractor||'')}</td>`;}

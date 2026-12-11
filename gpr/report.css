@@ -217,7 +217,7 @@
 }
 
 
-/* Bar height is a document-wide physical size, independent of wrapped row content. */
+/* Bar height stays consistent within the main schedule or the critical-path appendix. */
 .report-page.report-fixed-bars .report-table .report-bar{
  top:50%;height:var(--report-bar-render-height,var(--report-bar-height,2mm));
  transform:translateY(-50%);box-sizing:border-box;
