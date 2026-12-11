@@ -32,7 +32,7 @@ test('Daily planning offers longer ranges and prints all 45 days, including the 
  Object.assign(P.state,{panel:'daily',kind:'anchors',kinds:undefined,day:'2026-11-27',span:28});
  P.render(host,ctx);
  const period=host.querySelector('#paSpan');
- assert.deepEqual([...period.querySelectorAll('option')].map(e=>Number(e.value)),[14,28,35,40,45]);
+ assert.deepEqual([...period.querySelectorAll('option')].map(e=>Number(e.value)),[1,14,28,35,40,45]);
  period.onchange({target:{value:'45'}});
  assert.equal(P.dailyData(fixtures,ctx).days.length,45);
  assert.match(host.querySelector('.pa-kind-heading').textContent,/27\.11\.26 — 10\.01\.27/);
@@ -67,6 +67,31 @@ test('Daily fact keeps its scroll position when the same period is rendered afte
  assert.equal(host.scrollTop,70);
  host.querySelector('#paDay').onchange({target:{value:'2026-11-28'}});
  assert.notEqual(scroller().scrollLeft,1500);
+});
+
+test('One-day parking view shows the day plan and saved zeroes, with access to unscheduled rows',()=>{
+ const {document}=parseHTML('<main></main>');
+ const host=document.querySelector('main');
+ const task=fixtures[1],day='2026-11-24';
+ const reported={...task,id:'recorded',facts:{[day]:0}};
+ const poured={...fixtures[0],id:'poured',finish:'2026-11-27'};
+ const ctx={tasks:[task,reported,poured],asOf:'2026-11-27',canEdit:true};
+ Object.assign(P.state,{panel:'daily',kind:'all',kinds:undefined,day:'2026-11-27',span:40,singleDay:day,singleDayFilter:true});
+ P.render(host,ctx);
+ const period=host.querySelector('.pa-daily-scroll');
+ period.scrollLeft=450;
+ host.querySelector('#paSpan').onchange({target:{value:'1'}});
+ assert.equal(host.querySelector('#paDay').getAttribute('value'),day);
+ assert.equal(host.querySelector('[data-pa-fact-task="recorded"]').value,'0');
+ assert.equal(host.querySelector('[data-pa-fact-task="a"]'),null);
+ host.querySelector('#paDayFilter').onchange({target:{checked:false}});
+ assert(host.querySelector('[data-pa-fact-task="a"]'));
+ host.querySelector('#paDay').onchange({target:{value:'2026-11-27'}});
+ host.querySelector('#paDayFilter').onchange({target:{checked:true}});
+ assert(host.querySelector('[data-pa-fact-task="poured"]'));
+ host.querySelector('#paSpan').onchange({target:{value:'40'}});
+ assert.equal(host.querySelector('#paDay').getAttribute('value'),'2026-11-27');
+ assert.equal(host.querySelector('.pa-daily-scroll').scrollLeft,450);
 });
 
 test('Printed dates are separate and optional quantity columns use recorded facts',()=>{

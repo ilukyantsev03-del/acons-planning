@@ -1,7 +1,9 @@
 'use strict';
 (function(root){
 const DAY=86400000,esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),stamp=n=>new Date(n).toISOString().slice(0,10),time=s=>/^\d{4}-\d\d-\d\d/.test(String(s||''))?Date.parse(String(s).slice(0,10)+'T00:00:00Z'):NaN,fmt=s=>s?String(s).slice(8,10)+'.'+String(s).slice(5,7)+'.'+String(s).slice(2,4):'—',nf=(n,d=1)=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:d}),sum=xs=>xs.reduce((n,x)=>n+x,0);
-const dailySpans=[14,28,35,40,45];
+const dailySpans=[1,14,28,35,40,45];
+const periodScroll=new WeakMap;
+const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Moscow'});
 const names={concrete:'Бетон',anchors:'Устройство анкеров',tension:'Натяжение анкеров',piles:'Сваи'},state={panel:'summary',kind:'anchors',day:'',span:14,remaining:false,foundationRate:1,aboveRate:.5};
 function classify(t){if(t.summary||t.ms)return null;const n=(t.name||'').toLowerCase().replace(/ё/g,'е'),section=(t.section||'').toLowerCase();if(/натяжен.*анкер/.test(n))return {kind:'tension',unit:'шт.',integer:true};if(/(?:устройств|бурен|монтаж).*анкер/.test(n))return {kind:'anchors',unit:'шт.',integer:true};if(/устройств.*(?:бнс|бсс|сва)/.test(n))return {kind:'piles',unit:'шт.',integer:true};if(section==='монолит'&&/бетон.*подготов|\bфп\b|фп(?:\s|$)|фундаментн.*плит|горизонтальн|вертикальн|парапет|плит.*перекры|колонн|стен/.test(n)){const foundation=/бетон.*подготов|фп(?:\s|$)|фундаментн.*плит/.test(n);return {kind:'concrete',unit:'м³',integer:false,foundation,horizontal:foundation||/горизонтальн|плит.*перекры/.test(n)};}return null;}
 function volume(t){return t.vol===null||t.vol===undefined||t.vol===''?null:Number.isFinite(+t.vol)&&+t.vol>=0?+t.vol:null;}
@@ -29,7 +31,18 @@ function dailyGroups(data){
 function dailyHeading(group,days=group.days,print=false){
  return '<h2 class="pa-kind-heading">'+esc(group.label)+' <small>'+(print?'':esc(group.unit)+' · ')+fmt(days[0])+' — '+fmt(days.at(-1))+'</small></h2>';
 }
-function dailyData(tasks,ctx,allKinds=false){const o={...state,asOf:ctx.asOf,progress:ctx.progress},kinds=new Set(selectedKinds()),entries=tasks.map(t=>allocation(t,o)).filter(e=>e&&(allKinds||kinds.has(e.kind))),start=state.day||ctx.asOf,days=Array.from({length:state.span},(_,i)=>stamp(time(start)+i*DAY)),end=days.at(-1),visible=entries.filter(e=>String(e.t.start||'').slice(0,10)<=end&&String(e.t.finish||'').slice(0,10)>=start||state.remaining&&e.known&&e.amount>0&&String(e.t.finish||'').slice(0,10)<start);return {entries:visible,days,start,end};}
+function dailyData(tasks,ctx,allKinds=false){
+ const options={...state,asOf:ctx.asOf,progress:ctx.progress},kinds=new Set(selectedKinds());
+ const entries=tasks.map(t=>allocation(t,options)).filter(e=>e&&(allKinds||kinds.has(e.kind)));
+ const single=state.span===1,start=single?(state.singleDay||today()):(state.day||ctx.asOf);
+ const days=Array.from({length:state.span},(_,i)=>stamp(time(start)+i*DAY)),end=days.at(-1);
+ const visible=entries.filter(e=>{
+  if(single)return allKinds||state.singleDayFilter===false||e.t.facts?.[start]!=null||e.daily[start]>0;
+  const from=String(e.t.start||'').slice(0,10),to=String(e.t.finish||'').slice(0,10);
+  return from<=end&&to>=start||state.remaining&&e.known&&e.amount>0&&to<start;
+ });
+ return {entries:visible,days,start,end};
+}
 const quantityColumns={total:'Всего',completed:'Выполнено',readiness:'Готовность, %',plan:'План к дате / остаток',difference:'Отклонение от плана (факт − план)',comment:'Комментарий'};
 const defaultQuantityColumns={total:true,completed:true,readiness:false,plan:true,difference:false,comment:false};
 const monthFormat=new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'});
@@ -57,7 +70,9 @@ function printedQuantity(value,unit){
 
 function dailyHtml(data,ctx,printColumns=null){
  const {entries,days,groups}=data,print=!!printColumns;
- if(!entries.length)return '<p class="pa-empty">В этом интервале нет выбранных работ. Измените дату или вид работ.</p>';
+ if(!entries.length)return '<p class="pa-empty">'+(!print&&state.span===1&&state.singleDayFilter!==false?
+  'На эту дату нет выбранных работ с планом или фактом. Для внеплановой записи снимите фильтр «Работы на эту дату».':
+  'В этом интервале нет выбранных работ. Измените дату или вид работ.')+'</p>';
  const columns=print?Object.keys(quantityColumns).filter(key=>(printColumns[key]??defaultQuantityColumns[key])):['total','plan'];
  const planTitle=state.remaining?'Остаток':'План к '+fmt(ctx.asOf),rowspan=print?' rowspan="2"':'';
  const amountHeaders=columns.map(key=>{
@@ -116,8 +131,8 @@ function dailyHtml(data,ctx,printColumns=null){
  const rows=groups?groups.map(group=>`<tr class="pa-print-group"><th scope="rowgroup" colspan="${4+columns.length+days.length}">${esc(group.label)}</th></tr>
   ${group.entries.map(rowHtml).join('')}`).join(''):entries.map(rowHtml).join('');
  const note=print?'':'<p class="pa-note">В ячейке сверху — план, снизу — факт по дневной записи. Анкеры и сваи распределяются целыми штуками. Устройство и натяжение анкеров считаются отдельно. В режиме «Остаток» учитывается готовность на выбранную дату.</p>';
- const scrollAttrs=print?'class="pa-scroll"':`class="pa-scroll pa-daily-scroll"
-  data-pa-scroll-key="${esc(data.kind+':'+days[0])}" tabindex="0" role="region"
+ const scrollAttrs=print?'class="pa-scroll"':`class="pa-scroll pa-daily-scroll${days.length===1?' pa-single-day':''}"
+  data-pa-scroll-key="${esc(data.kind+':'+days[0]+':'+days.length)}" tabindex="0" role="region"
   aria-label="План и факт по дням — ${esc(data.label)}" style="--pa-day-count:${days.length}"`;
  return `<div ${scrollAttrs}><table class="pa-table pa-daily">${print?printWidths(columns,days.length,!!groups):''}
   <thead><tr><th${rowspan}>Работа / захватка</th>${dates}${amountHeaders}
@@ -134,12 +149,37 @@ function render(host,ctx){if(!state.day)state.day=ctx.asOf;
  const previousScroll=dailyScrollPositions(host),workspaceTop=host.scrollTop;
  const kinds=state.panel==='daily'?new Set(dailyData(ctx.tasks,ctx,true).entries.map(e=>e.kind)):new Set;
  const available=Object.entries(names).filter(([kind])=>kinds.has(kind));
- if(state.panel==='daily'&&available.length){
+ if(state.panel==='daily'&&state.span!==1&&available.length){
   const before=selectedKinds(),compatible=before.filter(kind=>kinds.has(kind));
   if(before.length&&!compatible.length)state.kinds=available.map(([kind])=>kind);
   else if(state.kinds)state.kinds=compatible;
  }
- const model=analyze(ctx.tasks,{...state,remaining:false,asOf:ctx.asOf,progress:ctx.progress});host.classList.add('parking-analytics');host.innerHTML='<section class="pa-panel"><div class="pa-toolbar"><div class="seg"><button type="button" data-pa-panel="summary" class="'+(state.panel==='summary'?'on':'')+'">Сроки и месяцы</button><button type="button" data-pa-panel="daily" class="'+(state.panel==='daily'?'on':'')+'">План / факт по дням</button></div><button type="button" id="paPrint">Печать / PDF</button></div>'+coverageHtml(model)+'<p class="pa-note">Текущие сроки графика. Отбор по группе, названию и подрядчику сохраняется; период показа и скрытие завершённых не обрезают расчёт. Для бетона единица м³ определяется по виду монолитной работы.</p>'+(state.panel==='summary'?'<div class="pa-toolbar"><label>БП + ФП <input id="paFoundationRate" aria-label="Выработка бетонной подготовки и ФП" type="number" min="0.01" step="0.1" value="'+state.foundationRate+'"> м³/чел.-день</label><label>Выше ФП <input id="paAboveRate" aria-label="Выработка выше ФП" type="number" min="0.01" step="0.1" value="'+state.aboveRate+'"> м³/чел.-день</label></div>'+intervalHtml(model)+monthlyHtml(model)+monthlyHtml(model,true):'<div class="pa-toolbar"><details class="pa-kind-picker"><summary>Виды работ: '+selectedKinds().filter(kind=>kinds.has(kind)).length+' из '+available.length+'</summary><div>'+available.map(([v,n])=>'<label><input type="checkbox" data-pa-kind="'+v+'" '+(selectedKinds().includes(v)?'checked':'')+'>'+n+'</label>').join('')+'<button type="button" data-pa-all>Выбрать все</button><button type="button" data-pa-clear>Снять выбор</button></div></details><button type="button" id="paPrev">←</button><input type="date" id="paDay" aria-label="Начало подневной раскладки" value="'+state.day+'"><button type="button" id="paNext">→</button><select id="paSpan" aria-label="Дней в раскладке">'+dailySpans.map(days=>'<option value="'+days+'" '+(state.span===days?'selected':'')+'>'+days+' дней</option>').join('')+'</select><label><input type="checkbox" id="paRemaining" '+(state.remaining?'checked':'')+'> Остаток с '+fmt(ctx.asOf)+' до окончания</label></div>'+'<div id="paDailyTables"></div>')+missingHtml(model)+'</section>';
+ const single=state.span===1,filterForDay=single&&state.singleDayFilter!==false;
+ const model=analyze(ctx.tasks,{...state,remaining:false,asOf:ctx.asOf,progress:ctx.progress});
+ const dailyToolbar=`<div class="pa-toolbar"><details class="pa-kind-picker">
+  <summary>Виды работ: ${selectedKinds().filter(kind=>kinds.has(kind)).length} из ${available.length}</summary>
+  <div>${available.map(([kind,name])=>`<label><input type="checkbox" data-pa-kind="${kind}" ${selectedKinds().includes(kind)?'checked':''}>${name}</label>`).join('')}
+  <button type="button" data-pa-all>Выбрать все</button><button type="button" data-pa-clear>Снять выбор</button></div></details>
+  <button type="button" id="paPrev" aria-label="Предыдущий интервал">←</button>
+  <input type="date" id="paDay" aria-label="${single?'Дата факта':'Начало подневной раскладки'}" value="${single?(state.singleDay||today()):state.day}">
+  <button type="button" id="paNext" aria-label="Следующий интервал">→</button>
+  <select id="paSpan" aria-label="Дней в раскладке">${dailySpans.map(days=>`<option value="${days}" ${state.span===days?'selected':''}>${days===1?'1 день':days+' дней'}</option>`).join('')}</select>
+  <button type="button" id="paToday">Сегодня</button>
+  ${single?`<label><input type="checkbox" id="paDayFilter" ${filterForDay?'checked':''}> Работы на эту дату</label>`:''}
+  <label><input type="checkbox" id="paRemaining" ${state.remaining?'checked':''}> Остаток с ${fmt(ctx.asOf)} до окончания</label>
+ </div><div id="paDailyTables"></div>`;
+ const summary=`<div class="pa-toolbar">
+  <label>БП + ФП <input id="paFoundationRate" aria-label="Выработка бетонной подготовки и ФП" type="number" min="0.01" step="0.1" value="${state.foundationRate}"> м³/чел.-день</label>
+  <label>Выше ФП <input id="paAboveRate" aria-label="Выработка выше ФП" type="number" min="0.01" step="0.1" value="${state.aboveRate}"> м³/чел.-день</label>
+ </div>`;
+ host.classList.add('parking-analytics');
+ host.innerHTML=`<section class="pa-panel"><div class="pa-toolbar"><div class="seg">
+  <button type="button" data-pa-panel="summary" class="${state.panel==='summary'?'on':''}">Сроки и месяцы</button>
+  <button type="button" data-pa-panel="daily" class="${state.panel==='daily'?'on':''}">План / факт по дням</button>
+ </div><button type="button" id="paPrint">Печать / PDF</button></div>${coverageHtml(model)}
+ <p class="pa-note">Текущие сроки графика. Отбор по группе, названию и подрядчику сохраняется; период показа и скрытие завершённых не обрезают расчёт. Для бетона единица м³ определяется по виду монолитной работы.</p>
+ ${state.panel==='summary'?summary+intervalHtml(model)+monthlyHtml(model)+monthlyHtml(model,true):dailyToolbar}
+ ${missingHtml(model)}</section>`;
  const redraw=()=>render(host,ctx);
  const panel=host.querySelector('#paDailyTables');
  const picker=host.querySelector('.pa-kind-picker');
@@ -152,12 +192,14 @@ function render(host,ctx){if(!state.day)state.day=ctx.asOf;
   }
   panel.querySelectorAll('[data-pa-work]').forEach(b=>b.onclick=()=>ctx.openTask?.(b.dataset.paWork));
   for(const input of panel.querySelectorAll('[data-pa-fact-task]')){
+   input.onkeydown=e=>{if(e.key==='Enter')input.blur();};
    input.onchange=async()=>{
     input.disabled=true;
     try{
      if(input.value!==''&&(!Number.isFinite(+input.value)||+input.value<0||input.step==='1'&&!Number.isInteger(+input.value)))throw Error('Введите неотрицательный объём; анкеры и сваи — целое число.');
      await ctx.saveFact(input.dataset.paFactTask,input.dataset.paFactDay,input.value);
-    }catch(e){input.disabled=false;ctx.error?.(e);}
+    }catch(e){ctx.error?.(e);}
+    finally{input.disabled=false;}
    };
   }
  };
@@ -174,7 +216,47 @@ function render(host,ctx){if(!state.day)state.day=ctx.asOf;
   drawDaily(previousScroll);
   if(previousScroll.size)host.scrollTop=workspaceTop;
  }
- host.querySelectorAll('[data-pa-panel]').forEach(b=>b.onclick=()=>{state.panel=b.dataset.paPanel;redraw();});host.querySelectorAll('[data-pa-work]').forEach(b=>b.onclick=()=>ctx.openTask?.(b.dataset.paWork));host.querySelector('#paPrint').onclick=()=>openPrint(ctx);for(const [id,key]of [['paFoundationRate','foundationRate'],['paAboveRate','aboveRate']]){const el=host.querySelector('#'+id);if(el)el.onchange=()=>{if(!Number.isFinite(+el.value)||+el.value<=0){el.value=state[key];return;}state[key]=+el.value;redraw();};}if(picker){host.querySelector('#paDay').onchange=e=>{if(Number.isFinite(time(e.target.value))){state.day=e.target.value;redraw();}};host.querySelector('#paSpan').onchange=e=>{state.span=+e.target.value;redraw();};host.querySelector('#paRemaining').onchange=e=>{state.remaining=e.target.checked;redraw();};for(const [id,sign]of [['paPrev',-1],['paNext',1]])host.querySelector('#'+id).onclick=()=>{state.day=stamp(time(state.day)+sign*state.span*DAY);redraw();};}}
+ host.querySelectorAll('[data-pa-panel]').forEach(button=>button.onclick=()=>{state.panel=button.dataset.paPanel;redraw();});
+ host.querySelectorAll('[data-pa-work]').forEach(button=>button.onclick=()=>ctx.openTask?.(button.dataset.paWork));
+ host.querySelector('#paPrint').onclick=()=>openPrint(ctx);
+ for(const [id,key] of [['paFoundationRate','foundationRate'],['paAboveRate','aboveRate']]){
+  const el=host.querySelector('#'+id);
+  if(el)el.onchange=()=>{
+   if(!Number.isFinite(+el.value)||+el.value<=0){el.value=state[key];return;}
+   state[key]=+el.value;
+   redraw();
+  };
+ }
+ if(!picker)return;
+ const setDay=day=>{
+  if(!Number.isFinite(time(day)))return;
+  state[single?'singleDay':'day']=day;
+  redraw();
+ };
+ const changeSpan=(next,day)=>{
+  if(!single&&next===1)periodScroll.set(host,{span:state.span,positions:dailyScrollPositions(host),top:host.scrollTop});
+  if(day)state.singleDay=day;
+  state.span=next;
+  redraw();
+  const saved=periodScroll.get(host);
+  if(single&&next===saved?.span){
+   for(const view of host.querySelectorAll('.pa-daily-scroll')){
+    const position=saved.positions.get(view.dataset.paScrollKey);
+    if(position){view.scrollLeft=position.left;view.scrollTop=position.top;}
+   }
+   host.scrollTop=saved.top;
+  }
+ };
+ host.querySelector('#paDay').onchange=e=>setDay(e.target.value);
+ host.querySelector('#paSpan').onchange=e=>changeSpan(+e.target.value);
+ host.querySelector('#paToday').onclick=()=>changeSpan(1,today());
+ if(single)host.querySelector('#paDayFilter').onchange=e=>{state.singleDayFilter=e.target.checked;redraw();};
+ host.querySelector('#paRemaining').onchange=e=>{state.remaining=e.target.checked;redraw();};
+ const start=single?(state.singleDay||today()):state.day;
+ for(const [id,sign] of [['paPrev',-1],['paNext',1]]){
+  host.querySelector('#'+id).onclick=()=>setDay(stamp(time(start)+sign*state.span*DAY));
+ }
+}
 let dailyPrintSettings={paper:'A3',orientation:'landscape',mode:'paged',scale:100,days:14,dateFont:7,columns:defaultQuantityColumns};
 
 function sheetLayout(settings){

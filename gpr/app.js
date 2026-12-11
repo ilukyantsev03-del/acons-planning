@@ -267,7 +267,23 @@ function facadeDateCells(start,finish,baseStart,baseFinish){
 function render(){
   if(!loaded.tasks||!loaded.stages) return;
   updateRateColumns();
-  compute();$('criticalToolbar').hidden=facadeView==='cut'||window.GPR_WORKSPACE.facts();refreshFacadeCritical(); if(facadeView==='cut'){cuts.render();renderKpis();return;}renderFilters();renderKpis();renderSelectionMetrics();if(window.GPR_WORKSPACE.facts()){range();window.GPR_WORKSPACE.calendar($('gwrap'),filtered(false).map(t=>({...t,context:subtitle(t),percentLabel:nf(t._m.pct*100)+'%'})),$('lookAhead').value?$('cutDate').value:isoOf(T0),$('lookAhead').value?isoOf(dn($('cutDate').value)+ +$('lookAhead').value-1):isoOf(T1),canWrite,saveCalendarFact);return;}
+  const workspace=window.GPR_WORKSPACE;
+  compute();
+  $('criticalToolbar').hidden=facadeView==='cut'||workspace.facts();
+  refreshFacadeCritical();
+  if(facadeView==='cut'){cuts.render();renderKpis();return;}
+  renderFilters();renderKpis();renderSelectionMetrics();
+  if(workspace.facts()){
+    range();
+    const rows=filtered(false).map(t=>{
+      const start=startOf(t,S[t.id]),finish=finishOf(t,S[t.id]);
+      return {...t,start:start==null?null:isoOf(start),finish:finish==null?null:isoOf(finish),
+        context:subtitle(t),percentLabel:nf(t._m.pct*100)+'%'};
+    });
+    const ahead=Number($('lookAhead').value),cutDate=$('cutDate').value;
+    workspace.calendar($('gwrap'),rows,ahead?cutDate:isoOf(T0),ahead?isoOf(dn(cutDate)+ahead-1):isoOf(T1),canWrite,saveCalendarFact);
+    return;
+  }
   $('ttl').textContent=settings.title||'График фасадных работ';
   range();holidays.update();px=PX[ui.zoom];
   const W=(T1-T0+1)*px;

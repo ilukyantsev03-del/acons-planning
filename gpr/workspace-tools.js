@@ -199,40 +199,66 @@ function compactControls(host){
  new MutationObserver(()=>{const fin=document.getElementById('finishingFilters');if(fin&&fin.parentElement!==host){host.insertBefore(fin,main);}}).observe(host,{childList:true,subtree:true});
  refresh();
 }
-const factSpans=[14,28,35,40,45];
+const factSpans=[1,14,28,35,40,45];
+const calendarScroll=new WeakMap;
+const factToday=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Moscow'});
+const factDate=value=>Date.parse(String(value||'').slice(0,10)+'T00:00:00Z');
 function calendar(host,tasks,start,end,editable,save){
- const first=Date.parse(start.slice(0,10)+'T00:00:00Z'),last=Date.parse(end.slice(0,10)+'T00:00:00Z');
- if(!Number.isFinite(first+last)||last<first||last-first>=730*DAY){
-  host.innerHTML='<p>Укажите период от 1 до 730 дней.</p>';
+ const first=factDate(start),last=factDate(end),validPeriod=Number.isFinite(first+last)&&last>=first&&last-first<730*DAY;
+ const savedSpan=Number(host.dataset.factSpan),span=factSpans.includes(savedSpan)?savedSpan:14,single=span===1;
+ if(!validPeriod&&!single){
+  host.innerHTML='<p class="fact-note">Укажите период от 1 до 730 дней. <button id="factToday" type="button" class="btn">Сегодня</button></p>';
+  host.querySelector('#factToday').onclick=()=>{
+   host.dataset.factSpan='1';host.dataset.factDay=factToday();redraw();
+  };
   return;
  }
- const savedSpan=Number(host.dataset.factSpan),span=factSpans.includes(savedSpan)?savedSpan:factSpans[0];
  const period=start+':'+end;
  const samePeriod=host.dataset.factPeriod===period;
- const pageCount=Math.ceil(((last-first)/DAY+1)/span);
- const offset=samePeriod?Math.min(pageCount-1,Number(host.dataset.factOffset)||0):0;
- const from=first+offset*span*DAY,to=Math.min(last,from+(span-1)*DAY);
+ const pageCount=validPeriod?Math.ceil(((last-first)/DAY+1)/span):0;
+ const offset=single?0:samePeriod?Math.max(0,Math.min(pageCount-1,Number(host.dataset.factOffset)||0)):0;
+ const selectedDay=Number.isFinite(factDate(host.dataset.factDay))?host.dataset.factDay:factToday();
+ const from=single?factDate(selectedDay):first+offset*span*DAY;
+ const to=single?from:Math.min(last,from+(span-1)*DAY);
  const days=[];
  for(let d=from;d<=to;d+=DAY){
   const date=new Date(d);
   days.push({iso:date.toISOString().slice(0,10),sunday:date.getUTCDay()===0});
  }
- const previous=samePeriod?host.querySelector('.fact-scroll'):null;
- const position=previous&&{left:previous.scrollLeft,top:previous.scrollTop};
+ const previous=host.querySelector('.fact-scroll');
+ const windowKey=single?'day:'+selectedDay:period+':'+span+':'+offset;
+ let scrolls=calendarScroll.get(host);
+ if(!scrolls||!samePeriod){
+  scrolls={};
+  calendarScroll.set(host,scrolls);
+ }
+ if(previous&&samePeriod){
+  const key=previous.dataset.factWindow.startsWith('day:')?'day':'period';
+  scrolls[key]={key:previous.dataset.factWindow,left:previous.scrollLeft,top:previous.scrollTop};
+ }
+ if(!samePeriod)host.dataset.factOffset='0';
  host.dataset.factPeriod=period;
- host.dataset.factOffset=offset;
+ const onlyForDay=single&&host.dataset.factDayFilter!=='0';
  const showQuantity=quantity();
  const number=n=>Number(n||0).toLocaleString('ru-RU');
  const dateLabel=({iso})=>iso.slice(8)+'.'+iso.slice(5,7)+'.'+iso.slice(0,4);
- const rows=tasks.filter(t=>!t.summary);
+ const rows=tasks.filter(t=>{
+  if(t.summary)return false;
+  if(!onlyForDay||t.facts?.[selectedDay]!=null)return true;
+  const start=factDate(t.start??t.finish),end=factDate(t.finish??t.start);
+  return start<=from&&from<=end;
+ });
  host.innerHTML=`<div class="fact-toolbar">
-  <button type="button" class="btn" id="factPrev" aria-label="Предыдущий интервал" ${offset===0?'disabled':''}>←</button>
-  <span aria-live="polite">${dateLabel(days[0])} — ${dateLabel(days.at(-1))}</span>
-  <button type="button" class="btn" id="factNext" aria-label="Следующий интервал" ${offset===pageCount-1?'disabled':''}>→</button>
-  <select id="factSpan" aria-label="Дней в календаре факта">${factSpans.map(n=>`<option value="${n}" ${n===span?'selected':''}>${n} дней</option>`).join('')}</select>
+  <button type="button" class="btn" id="factPrev" aria-label="Предыдущий интервал" ${!single&&offset===0?'disabled':''}>←</button>
+  ${single?`<input id="factDay" type="date" aria-label="Дата факта" value="${selectedDay}">`:
+   `<span aria-live="polite">${dateLabel(days[0])} — ${dateLabel(days.at(-1))}</span>`}
+  <button type="button" class="btn" id="factNext" aria-label="Следующий интервал" ${!single&&offset===pageCount-1?'disabled':''}>→</button>
+  <select id="factSpan" aria-label="Дней в календаре факта">${factSpans.map(n=>`<option value="${n}" ${n===span?'selected':''}>${n===1?'1 день':n+' дней'}</option>`).join('')}</select>
+  <button type="button" class="btn" id="factToday">Сегодня</button>
+  ${single?`<label class="fact-day-filter"><input id="factDayFilter" type="checkbox" ${onlyForDay?'checked':''}> Работы на эту дату</label>`:''}
  </div>
  <p class="fact-note">${editable?'Введите прирост объёма за день. Новое число заменяет запись, пустая ячейка удаляет её. Для ввода задайте объём работы в карточке.':'Дневной прирост объёма по сохранённым записям.'}</p>
- ${rows.length?`<div class="fact-scroll" tabindex="0" role="region" aria-label="Дневной факт по работам"
+ ${rows.length?`<div class="fact-scroll ${single?'fact-single-day':''}" data-fact-window="${esc(windowKey)}" tabindex="0" role="region" aria-label="Дневной факт по работам"
   style="--fact-day-count:${days.length};--fact-quantity-width:${showQuantity?'7.5rem':'0px'}">
   <table class="fact-calendar"><thead><tr><th scope="col">Работа / расположение</th><th scope="col">Готово</th>
   ${showQuantity?'<th scope="col" class="fact-quantity">Выполнено / объём</th>':''}
@@ -240,19 +266,39 @@ function calendar(host,tasks,start,end,editable,save){
   </tr></thead><tbody>${rows.map(t=>`<tr><th scope="row"><b>${esc(t.name)}</b><small>${esc(t.context||'')}</small></th>
    <td>${esc(t.percentLabel||'0%')}</td>${showQuantity?`<td>${number(done(t))} / ${esc(t.vol??'—')} ${esc(t.unit)}</td>`:''}
    ${days.map(({iso,sunday})=>`<td class="${sunday?'sunday-band':''}">${editable&&t.vol>0?
-    `<input type="number" min="0" step="any" inputmode="decimal" data-fact-task="${esc(t.id)}" data-fact-day="${iso}" value="${esc(t.facts?.[iso]??'')}" aria-label="Факт ${esc(t.name)} ${iso}" title="${esc(t.unit||'Дневной объём')}">`:
+    `<input type="number" min="0" step="any" inputmode="decimal" data-fact-task="${esc(t.id)}" data-fact-day="${iso}" value="${esc(t.facts?.[iso]??'')}" aria-label="Факт ${esc(t.name)} ${iso}" placeholder="—" title="${esc(t.unit||'Дневной объём')}">`:
     esc(t.facts?.[iso]??'—')}</td>`).join('')}</tr>`).join('')}</tbody></table>
-  </div>`:'<p class="fact-note">По выбранным фильтрам нет работ.</p>'}`;
- const scroll=host.querySelector('.fact-scroll');
- if(previous&&scroll){scroll.scrollLeft=position.left;scroll.scrollTop=position.top;}
- const goTo=page=>{
-  host.dataset.factOffset=page;
-  if(scroll){scroll.scrollLeft=0;scroll.scrollTop=0;}
+  </div>`:`<p class="fact-note">${onlyForDay?'На выбранную дату нет работ. Снимите фильтр «Работы на эту дату» для внеплановой записи.':'По выбранным фильтрам нет работ.'}</p>`}`;
+ const scroll=host.querySelector('.fact-scroll'),position=scrolls[single?'day':'period'];
+ if(scroll&&position?.key===windowKey){scroll.scrollLeft=position.left;scroll.scrollTop=position.top;}
+ const setDay=day=>{
+  if(!Number.isFinite(factDate(day)))return;
+  host.dataset.factDay=day;
   redraw();
  };
- host.querySelector('#factPrev').onclick=()=>goTo(offset-1);
- host.querySelector('#factNext').onclick=()=>goTo(offset+1);
- host.querySelector('#factSpan').onchange=e=>{host.dataset.factSpan=e.target.value;goTo(0);};
+ const navigate=step=>{
+  if(single){setDay(new Date(from+step*DAY).toISOString().slice(0,10));return;}
+  host.dataset.factOffset=offset+step;
+  redraw();
+ };
+ host.querySelector('#factPrev').onclick=()=>navigate(-1);
+ host.querySelector('#factNext').onclick=()=>navigate(1);
+ host.querySelector('#factToday').onclick=()=>{if(!single)host.dataset.factPeriodSpan=span;host.dataset.factSpan='1';setDay(factToday());};
+ host.querySelector('#factSpan').onchange=e=>{
+  const next=Number(e.target.value);
+  if(!single&&next!==1)host.dataset.factOffset='0';
+  if(single&&next!==1){
+   const previousSpan=Number(host.dataset.factPeriodSpan);
+   if(previousSpan!==next)host.dataset.factOffset='0';
+  }
+  if(!single)host.dataset.factPeriodSpan=span;
+  host.dataset.factSpan=next;
+  redraw();
+ };
+ if(single){
+  host.querySelector('#factDay').onchange=e=>setDay(e.target.value);
+  host.querySelector('#factDayFilter').onchange=e=>{host.dataset.factDayFilter=e.target.checked?'1':'0';redraw();};
+ }
  for(const input of host.querySelectorAll('[data-fact-task]')){
   input.onkeydown=e=>{if(e.key==='Enter')input.blur();};
   input.onchange=async()=>{

@@ -150,3 +150,15 @@ html[data-theme="dark"]{--sunday-ink:#ff8585;--sunday-bg:rgba(248,113,113,.11)}
  font:inherit;
  text-align:center;
 }
+
+.fact-toolbar input[type=date]{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:.3rem}
+.fact-day-filter{display:inline-flex;align-items:center;gap:.35rem}
+.fact-single-day{max-width:52rem;--fact-day-width:7rem}
+.fact-single-day .fact-calendar small{font-weight:600}
+@media(max-width:600px){
+ .fact-single-day{
+  --fact-work-width:clamp(6rem,30vw,11rem);
+  --fact-progress-width:3.3rem;
+  --fact-day-width:4rem;
+ }
+}

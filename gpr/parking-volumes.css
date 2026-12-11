@@ -54,3 +54,16 @@
 .parking-report .pa-quantity>span{font-size:.9em;color:#526174}
 .parking-report .pa-delta-late{color:#a12722;font-weight:600}
 .parking-report .pa-delta-ahead{color:#176442;font-weight:600}
+
+.pa-single-day{max-width:52rem;--pa-day-width:7rem}
+.pa-single-day .pa-work+small{font-weight:600}
+@media(max-width:600px){
+ .pa-single-day{
+  --pa-work-width:clamp(6.5rem,28vw,11rem);
+  --pa-volume-width:3rem;
+  --pa-plan-width:3rem;
+  --pa-tempo-width:4rem;
+  --pa-day-width:4rem;
+ }
+ .pa-single-day .pa-table th,.pa-single-day .pa-table td{padding:.25rem;overflow-wrap:anywhere}
+}
