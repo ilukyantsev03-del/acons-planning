@@ -418,3 +418,25 @@ test('Print logo follows each eligible footer after preview pages are rebuilt',(
  assert.equal(root.querySelectorAll('.report-logo').length,0);
  assert.equal(root.querySelectorAll('.report-footer-branded').length,2);
 });
+
+test('Print legends group each swatch with its own label',()=>{
+ const {parseHTML}=require('linkedom');
+ const {document}=parseHTML('<main></main>');
+ const rows=[{id:'facade',name:'Фасад',category:'row-facade',start:'2026-12-01',finish:'2026-12-07'},
+  {id:'glass',name:'Монтаж окон',category:'row-glazing',start:'2026-12-01',finish:'2026-12-07'}];
+ const opts={mode:'gantt',title:'Печать',showCriticalPath:true,criticalIds:new Set(['glass'])};
+ const host=document.querySelector('main');
+ const pages=R.plan(rows,'2026-12-01','2026-12-07');
+ const labels=()=>{
+  const keys=[...host.querySelectorAll('footer .report-key')];
+  return keys.map(key=>{
+   assert(key.parentElement.classList.contains('report-legend-item'));
+   return key.nextElementSibling.textContent;
+  });
+ };
+ host.innerHTML=R.html(pages,opts);
+ assert.deepEqual(labels(),['Фасад','Светопрозрачные конструкции','Базовый план','Веха','Критический путь']);
+ host.innerHTML=R.html(pages,{...opts,showGantt:false});
+ assert.deepEqual(labels(),['Фасад','Светопрозрачные конструкции']);
+ assert(host.querySelector('footer .report-legend-row-tint'));
+});

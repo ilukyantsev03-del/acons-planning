@@ -430,6 +430,17 @@
 #printRoot[data-row-tint="1"] .report-table tbody tr:is(.row-finishing,.row-facade):not(.report-group)>td:not(.report-grid,.report-fact-day) {
  background-color:#fff5e3!important;
 }
+.report-legend-item{
+ display:inline-flex;
+ align-items:center;
+ gap:1.35mm;
+ margin-inline-end:1.5mm;
+ max-width:100%;
+ vertical-align:middle;
+}
+.report-legend-item>span{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.report-legend-item .report-key{flex:none;width:5.75mm}
+.report-legend-item .report-key.milestone{width:auto;height:auto;font-style:normal}
 .report-legend-row-tint { display:none; }
 #printRoot[data-row-tint="1"] .report-legend-row-tint { display:inline; }
 .report-page .report-table .report-dates .report-current-dates { color:#172638; font-weight:650; }
