@@ -522,31 +522,24 @@ function fitPages(document){const root=document.getElementById('printRoot'),page
 let flushPrintLayout=()=>{};
 function rootWindow(){return typeof window!=='undefined'?window:globalThis;}
 function prepare(document,rows,options,keepToolbar=false){options.progressHasQuantity=!options.showQuantity&&rows.some(t=>t.progressQuantity);if(isCombinedPrint(options))options.combinedMetricRows=rows.metricRows||rows;options.dependencyRows=rows.dependencyRows||rows;options.criticalSource=rows.criticalSource||options.dependencyRows;const printable=options.showTaskNumbers!==false||options.showPredecessors||options.showSuccessors||isReadableMockup(options)?dependencyRows(rows,options.dependencyRows):rows;const pages=plan(printable,options.start,options.end,options.paper,options.span,options.mode,options.targetPages,options);if(options.showMetrics||options.showOverallProgress)options.metrics=metrics(rows.metricRows||rows,{...options.metricHistory,asOf:options.today});const root=document.getElementById('printRoot');const {markup,count}=scheduleReport(pages,options);if(keepToolbar)replacePages(root,markup);else root.innerHTML=markup;let style=document.getElementById('printPageStyle');if(!style){style=document.createElement('style');style.id='printPageStyle';document.head.appendChild(style);}root.dataset.rowTint=options.showRowTint?'1':'0';root.dataset.orientation=paperOrientation(options);root.dataset.paper=options.paper==='A4'?'A4':'A3';style.textContent=`@page{size:${root.dataset.paper} ${root.dataset.orientation};margin:10mm}`;root.dataset.links=options.showLinks||options.showCriticalPath||options.showCriticalAppendix?'1':'0';root.dataset.allLinks=options.showLinks?'1':'0';document.getElementById('printRoot').dataset.fit=options.targetPages||options.fillHeight?'1':'0';root.dataset.fillHeight=options.fillHeight?'1':'0';root.dataset.autoSpacing=options.autoSpacing===false?'0':'1';if(document.getElementById('printRoot').getClientRects?.().length){fitPages(document);drawLinks(document);}return count;}
+const printLogoFooters=':scope > .report-page:not(.no-report-header) > footer';
 function syncPrintLogo(root){
  const toggle=root.querySelector('#reportShowLogo');
  if(!toggle)return;
- for(const header of root.querySelectorAll(':scope > .report-page:not(.no-report-header) > header')){
-  let brand=header.querySelector(':scope > .report-brand');
-  if(!brand){
-   const period=header.querySelector(':scope > .report-period, :scope > [data-report-period]');
-   if(!period)continue;
-   brand=root.ownerDocument.createElement('div');
-   brand.className='report-brand';
-   period.before(brand);
-   brand.append(period);
-  }
-  const logo=brand.querySelector('.report-logo');
+ for(const footer of root.querySelectorAll(printLogoFooters)){
+  footer.classList.add('report-footer-branded');
+  const logo=footer.querySelector('.report-logo');
   if(!toggle.checked){logo?.remove();continue;}
   if(logo)continue;
   const image=root.ownerDocument.createElement('img');
   image.className='report-logo';
   image.alt='Power projects';
   image.src='assets/power-projects-logo.jpg';
-  brand.append(image);
+  footer.append(image);
  }
 }
 function mountPrintLogo(root,button,onChange,checked=false){
- if(!root.querySelector(':scope > .report-page:not(.no-report-header) > header'))return;
+ if(!root.querySelector(printLogoFooters))return;
  button.insertAdjacentHTML('beforebegin',`<label class="report-width-control"><input type="checkbox" id="reportShowLogo" ${checked?'checked':''}> Показывать логотип</label>`);
  const toggle=root.querySelector('#reportShowLogo');
  toggle.onchange=()=>{

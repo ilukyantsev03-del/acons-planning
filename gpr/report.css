@@ -472,31 +472,38 @@
 .report-page .report-table td.report-dependency,
 .report-page .report-table td.report-shift{white-space:normal;overflow-wrap:anywhere}
 
-/* Keep the date block the same width so the title wraps identically in both states. */
-.report-brand{
- --report-logo-width:28mm;
- --report-logo-gap:3mm;
+/* Keep the footer dimensions stable when the logo is toggled. */
+.report-page>footer.report-footer-branded{
+ --report-footer-logo-width:27mm;
+ --report-footer-logo-height:7.4mm;
+ --report-footer-gap:3mm;
+ display:grid;
+ grid-template-columns:var(--report-footer-logo-width) minmax(0,1fr) max-content;
+ align-items:center;
+ column-gap:var(--report-footer-gap);
+ margin-top:.75mm;
+ min-height:calc(var(--report-footer-logo-height) + .4mm);
+ padding-top:0;
+}
+.report-page[data-paper=A4]>footer.report-footer-branded{
+ --report-footer-logo-width:22mm;
+ --report-footer-logo-height:6mm;
+}
+/* Use the inner bottom padding for the footer on dense portrait A4 charts. */
+#printRoot[data-orientation=portrait] .report-mockup[data-paper=A4]:has(>footer.report-footer-branded){padding-bottom:1mm!important}
+#printRoot[data-orientation=portrait] .report-mockup[data-paper=A4]>footer.report-footer-branded{margin-top:0}
+.report-footer-branded>span:first-child{grid-area:1/2;overflow-wrap:anywhere}
+.report-footer-branded:not(:has(>.report-logo))>span:first-child{
  position:relative;
- flex:none;
- padding-inline-start:calc(var(--report-logo-width) + var(--report-logo-gap));
+ inset-inline-start:calc(-1 * (var(--report-footer-logo-width) + var(--report-footer-gap)));
 }
-.report-brand:has(>.report-logo){
- padding-inline-start:0;
- padding-inline-end:calc(var(--report-logo-width) + var(--report-logo-gap));
-}
-.report-page>header:has(>.report-brand)>:first-child{min-width:0;overflow-wrap:anywhere}
-.report-logo{
- position:absolute;
- inset-block:0;
- inset-inline-end:0;
- margin-block:auto;
- width:var(--report-logo-width);
- height:100%;
- max-height:8mm;
+.report-footer-branded>span:last-of-type{grid-area:1/3;text-align:right}
+.report-footer-branded>.report-logo{
+ grid-area:1/1;
+ display:block;
+ width:100%;
+ height:var(--report-footer-logo-height);
  object-fit:contain;
- object-position:right center;
+ object-position:left center;
 }
-#printRoot[data-orientation=portrait] .report-page[data-paper=A4]:has(.report-brand)>header{gap:3mm}
-#printRoot[data-orientation=portrait] .report-page[data-paper=A4] .report-brand{--report-logo-width:20mm;--report-logo-gap:2mm}
-@media screen and (max-width:640px){.report-brand{--report-logo-width:20mm;--report-logo-gap:2mm}}
 .report-actions #reportShowLogo{flex:none}
