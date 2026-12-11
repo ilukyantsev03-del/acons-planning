@@ -10,7 +10,27 @@ test('Numbering remains stable across pages, filters and source summaries',()=>{
 test('All selected columns fit the page width and leave space for the calendar',()=>{const h=R.html(pages(full),{...options,showPredecessors:true,showSuccessors:true,dateLayout:'separate',showQuantity:true}),cols=h.match(/<colgroup>([\s\S]*?)<\/colgroup>/)[1],widths=[...cols.matchAll(/width:([\d.]+)%/g)].map(x=>+x[1]);assert(Math.abs(widths.reduce((a,b)=>a+b)-100)<.00001);assert(widths.at(-1)>=20);});
 test('Dependency labels are escaped as text',()=>{const h=R.html(pages([work('b',20,[{id:'gone',label:'<script>bad()</script>',type:'FS',lag:0}])]),{...options,showPredecessors:true});assert(h.includes('&lt;script&gt;bad()&lt;/script&gt;'));assert(!h.includes('<script>bad()</script>'));});
 
-test('Manual Gantt width reserves the exact requested share and proportionally narrows every selected column',()=>{for(const ganttWidth of [20,45,65])for(const dateLayout of ['ranges','separate']){const o={...options,ganttWidth,dateLayout,showPredecessors:true,showSuccessors:true,showQuantity:true},cols=R.timelineColumns(o),tab=cols.slice(0,-1);assert.equal(cols.at(-1)[1],ganttWidth);assert(Math.abs(cols.reduce((n,[,w])=>n+w,0)-100)<1e-8);assert(tab.every(([,w])=>w>0));const widths=new Map(tab);assert(Math.abs(widths.get('name')/widths.get('progress')-26/4)<1e-8);}});
+test('Selected columns retain space for values on a narrow sheet with a wide Gantt',()=>{
+ const o={...options,paper:'A4',orientation:'portrait',dateLayout:'separate',ganttWidth:65,
+  showPredecessors:true,showSuccessors:true,showQuantity:true,showComment:true,showContractor:true};
+ const cols=R.timelineColumns(o),widths=new Map(cols),page=R.sheetSize(o.paper,o.orientation).width-6;
+ assert(widths.get('calendar')>=20&&widths.get('calendar')<65);
+ assert(Math.abs(cols.reduce((n,[,w])=>n+w,0)-100)<1e-8);
+ for(const key of ['start','finish','baseStart','baseFinish'])assert(widths.get(key)*page/100>=15);
+ assert(widths.get('progress')*page/100>=11.5);
+ assert(!new Map(R.timelineColumns({...o,showGantt:false})).has('calendar'));
+});
+test('Progress can wrap before its quantity and the dedicated quantity column avoids duplication',()=>{
+ const start=Date.parse('2026-11-18'),end=start;
+ const rows=[{...work('a',1),progress:'100%',progressQuantity:true,quantity:'0 / 8',unit:'шт.'}];
+ const o={...options,showProgress:true,showQuantity:false};
+ const html=R.html([{start,end,rows}],o);
+ assert.match(html,/<span class="report-progress-value">100%<\/span> <span class="report-progress-quantity">0 \/ 8 шт\.<\/span>/);
+ const separate=R.html([{start,end,rows}],{...o,showQuantity:true});
+ assert.doesNotMatch(separate,/report-progress-quantity/);
+ assert.match(separate,/<td class="report-quantity">0 \/ 8 шт\.<\/td>/);
+});
+
 test('Gantt width validates bounds and retains automatic layout for old callers',()=>{assert.equal(R.ganttWidth({}),null);assert.equal(R.ganttWidth({ganttWidth:'invalid'}),null);assert.equal(R.ganttWidth({ganttWidth:5}),20);assert.equal(R.ganttWidth({ganttWidth:90}),65);assert.equal(R.ganttWidth({ganttWidth:'50'}),50);const old=R.timelineColumns(options);assert.equal(old.at(-1)[1],40);});
 test('Automatic date labels follow actual Gantt width without removing calendar grid',()=>{const a=Date.parse('2026-11-01'),b=Date.parse('2026-11-30'),o={...options,calendarDetail:'auto'};assert.equal(R.calendarScale(a,b,{...o,ganttWidth:20}).detail,'week');assert.equal(R.calendarScale(a,b,{...o,ganttWidth:65}).detail,'day');for(const ganttWidth of [20,65]){const h=R.html([{start:a,end:b,rows:[full[1]]}],{...o,ganttWidth,showGrid:true,gridDetail:'day'});assert(h.includes('data-column="calendar" style="width:'+ganttWidth+'%"'));assert.equal((h.match(/class="report-gridline"/g)||[]).length,29);}});
 
@@ -303,10 +323,10 @@ test('Critical appendix extends beyond the selected period and keeps report numb
  const {parseHTML}=require('linkedom'),critical=require('./critical-path');
  global.GPR_CRITICAL_PATH=critical;
  try{
-  const a={...work('a',21),start:'2026-11-18',finish:'2026-11-18'};
-  const b={...work('b',22,[{id:a.id,type:'ОН'}]),start:'2026-11-19',finish:'2026-11-19',ms:true,milestone:true};
+  const a={...work('a',21),parent:'parent',start:'2026-11-18',finish:'2026-11-18'};
+  const b={...work('b',22,[{id:a.id,type:'ОН'}]),start:'2026-11-19',finish:'2026-11-19',ms:true,milestone:true,criticalContext:'Земляные работы и анкеры · Захватка 3'};
   const c={...work('c',23),start:'2026-11-19',finish:'2026-11-19'};
-  const rows=[b,c];rows.dependencyRows=[a,b,c];
+  const rows=[b,c];rows.dependencyRows=[{id:'root',name:'Главный корпус',summary:true},{id:'parent',parent:'root',name:'Этаж 2',summary:true},a,b,c];
   const {document}=parseHTML('<html><head></head><body><main id="printRoot"></main></body></html>');
   const o={...options,mode:'gantt',start:b.start,end:b.finish,showCriticalPath:true,showCriticalAppendix:true,
    criticalTarget:b.id,criticalIds:new Set([a.id,b.id]),criticalLinks:new Set([critical.edgeKey(a.id,b.id,b.preds[0])])};
@@ -315,6 +335,7 @@ test('Critical appendix extends beyond the selected period and keeps report numb
   const ids=p=>[...p.querySelectorAll('tr[data-report-id]')].map(tr=>tr.dataset.reportId);
   assert.deepEqual(ids(main),['b','c']);
   assert.deepEqual(ids(appendix),['a','b']);
+  assert.deepEqual([...appendix.querySelectorAll('.report-zone')].map(el=>el.textContent),['Главный корпус · Этаж 2','Земляные работы и анкеры · Захватка 3']);
   assert(main.querySelector('.report-ms.report-critical'));
   assert.equal(main.querySelector('.report-critical-note, .report-deps'),null);
   assert(appendix.classList.contains('report-critical-appendix'));

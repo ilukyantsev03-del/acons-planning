@@ -459,3 +459,15 @@
 #printRoot .report-page[data-start] .report-table tbody .report-group-nested .report-name {
  padding-left:3mm;
 }
+
+/* Keep print values inside their columns when the chosen fields leave less space. */
+.report-page .report-table td.report-progress{white-space:normal;text-align:center;overflow-wrap:anywhere}
+.report-progress-value,.report-progress-quantity{display:inline-block;max-width:100%;vertical-align:baseline}
+.report-progress-quantity{font-size:.87em;color:inherit;opacity:.82}
+.report-page .report-table .report-date-range span{white-space:normal}
+.report-page .report-table .report-column-title{overflow-wrap:anywhere}
+.report-critical-appendix .report-table .report-name .report-task-name{font-weight:600}
+.report-critical-appendix .report-table .report-name .report-zone{font-weight:400}
+.report-page .report-table td.report-quantity,
+.report-page .report-table td.report-dependency,
+.report-page .report-table td.report-shift{white-space:normal;overflow-wrap:anywhere}

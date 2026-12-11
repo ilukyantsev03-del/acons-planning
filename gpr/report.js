@@ -147,7 +147,43 @@ function barProgressInTable(o){
  return isReadableMockup(o)&&o.showGantt!==false&&o.showBarProgress!==false&&(o.showLinks||o.showCriticalPath);
 }
 function showsProgress(o){return o.showProgress!==false||barProgressInTable(o);}
-function timelineColumns(o){const deps=dependencyColumns(o),cols=[...(deps.some(c=>c.key==='number')?[['number',3]]:[]),['name',isReadableMockup(o)?30:26],...(o.showContractor?[['contractor',contractorWidth]]:[]),...(o.showComment?[['comment',commentWidth]]:[]),...(showsProgress(o)?[['progress',isReadableMockup(o)?5:4]]:[]),...(o.showQuantity?[['quantity',8]]:[]),...(o.showDuration!==false?[['duration',isReadableMockup(o)?3.6:3]]:[]),...dateColumns(o).map(c=>[c.key,c.width]),...(o.showShift!==false?[['shift',4]]:[]),...deps.filter(c=>c.key!=='number').map(c=>[c.key,c.width])],sum=cols.reduce((n,c)=>n+c[1],0),calendar=o.showGantt===false?0:(ganttWidth(o)??100-Math.min(80,sum)),scale=(100-calendar)/sum;return [...cols.map(([k,w])=>[k,w*scale]),...(calendar?[['calendar',calendar]]:[])];}
+function timelineColumns(o){
+ const deps=dependencyColumns(o),font=isReadableMockup(o)?mockupFontSize(o):9,pxPerChar=font*.3528*.56;
+ const columns=[
+  ...(deps.some(c=>c.key==='number')?[['number',3,5]]:[]),
+  ['name',isReadableMockup(o)?30:26,11],
+  ...(o.showContractor?[['contractor',contractorWidth,8]]:[]),
+  ...(o.showComment?[['comment',commentWidth,8]]:[]),
+  ...(showsProgress(o)?[['progress',o.progressHasQuantity?7:isReadableMockup(o)?5:4,6]]:[]),
+  ...(o.showQuantity?[['quantity',8,8]]:[]),
+  ...(o.showDuration!==false?[['duration',isReadableMockup(o)?3.6:3,4]]:[]),
+  ...dateColumns(o).map(c=>[c.key,c.width,c.key.endsWith('Dates')?13:8]),
+  ...(o.showShift!==false?[['shift',4,7]]:[]),
+  ...deps.filter(c=>c.key!=='number').map(c=>[c.key,c.width,9])
+ ];
+ const pageWidth=sheetSize(o.paper,o.orientation).width-6;
+ const fixed=new Set(['number','progress','duration','start','finish','baseStart','baseFinish']);
+ const cols=columns.map(([key,weight,chars])=>({key,weight,min:100*(2+chars*pxPerChar)/pageWidth}));
+ const totalWeight=cols.reduce((sum,c)=>sum+c.weight,0),minWidth=cols.reduce((sum,c)=>sum+c.min,0);
+ const calendar=o.showGantt===false?0:Math.min(ganttWidth(o)??Math.max(20,Math.min(65,100-totalWeight)),
+  Math.max(20,100-minWidth));
+ let available=100-calendar,weight=totalWeight;
+ if(minWidth>available){
+  const strict=cols.reduce((sum,c)=>sum+(fixed.has(c.key)?c.min:0),0);
+  const wrapped=minWidth-strict;
+  const scale=wrapped?Math.max(.3,(available-strict)/wrapped):1;
+  for(const col of cols)if(!fixed.has(col.key))col.min*=scale;
+  const reduced=cols.reduce((sum,c)=>sum+c.min,0);
+  if(reduced>available)for(const col of cols)col.min*=available/reduced;
+ }
+ // Reserve space for short values first, then share remaining width by column weight.
+ for(const col of [...cols].sort((a,b)=>b.min/b.weight-a.min/a.weight)){
+  if(col.weight*available>=col.min*weight)break;
+  col.width=col.min;available-=col.width;weight-=col.weight;
+ }
+ return [...cols.map(c=>[c.key,c.width??(weight?c.weight*available/weight:c.min)]),
+  ...(calendar?[['calendar',calendar]]:[])];
+}
 
 function dateColumns(o){const split=o.dateLayout==='separate';return [...(o.showCurrent!==false?(split?[{key:'start',label:'Текущее начало',width:7,plan:'current'},{key:'finish',label:'Текущее окончание',width:7,plan:'current'}]:[{key:'currentDates',label:'Текущие сроки',width:isReadableMockup(o)?13:10,plan:'current'}]):[]),...(o.showBaseline!==false?(split?[{key:'baseStart',label:'Базовое начало',width:7,plan:'base'},{key:'baseFinish',label:'Базовое окончание',width:7,plan:'base'}]:[{key:'baseDates',label:'Базовые сроки',width:isReadableMockup(o)?13:10,plan:'base'}]):[])];}
 function mockupColumns(o){return timelineColumns(o).map(([key,width])=>`<col data-column="${key}" style="width:${width}%">`).join('');}
@@ -156,7 +192,13 @@ function mockupHeaders(o){return (dependencyColumns(o).some(c=>c.key==='number')
 function delta(a,b){const n=a&&b?(day(a)-day(b))/DAY:null;return Number.isFinite(n)?n:null;}
 function shiftCell(n,sourceSign=false){if(sourceSign)n=n==null?null:-n;return `<td class="report-shift ${(sourceSign?n<0:n>0)?'report-late':(sourceSign?n>0:n<0)?'report-early':''}">${n===null?'—':(n>0?'+':'')+n+' дн.'}</td>`;}
 function dateCell(t,c,o={}){if(t.sectionDatesHidden)return '<td class="report-dates"></td>';const short=s=>s?(fmt(day(s)).replace(/\d{4}$/,y=>y.slice(-2))):'—',range=c.key.endsWith('Dates'),a=c.plan==='base'?t.baseStart:t.start,b=c.plan==='base'?t.baseFinish:t.finish,text=range?(a||b?short(a)+' — '+short(b):'—'):short(t[c.key]);return `<td class="report-dates report-${c.plan==='base'?'base':'current'}-column report-date-${range?'range':'single'}"><span class="report-${c.plan==='base'?'base':'current'}-dates">${text}</span></td>`;}
-function mockupCells(t,o){return `${showsProgress(o)?`<td class="report-progress">${esc(t.summary?t.progress??'—':t.progress==null||t.progress==='—'?'0%':t.progress)}</td>`:''}${o.showQuantity?`<td class="report-quantity">${t.summary?'':esc(t.quantity??'—')+' '+esc(t.unit||'')}</td>`:''}${o.showDuration!==false?`<td class="report-duration">${esc(t.duration??'—')}</td>`:''}${dateColumns(o).map(c=>dateCell(t,c,o)).join('')}${o.showShift!==false?(t.sectionDatesHidden?'<td class="report-shift"></td>':shiftCell(delta(t.finish,t.baseFinish),isCombinedPrint(o))):''}${dependencyColumns(o).filter(c=>c.key!=='number').map(c=>dependencyCell(t,c.key)).join('')}`;}
+function progressCell(t,o){
+ const value=t.summary?t.progress??'—':t.progress==null||t.progress==='—'?'0%':t.progress;
+ const amount=!t.summary&&t.progressQuantity&&!o.showQuantity
+  ?` <span class="report-progress-quantity">${esc(t.quantity??'—')} ${esc(t.unit||'')}</span>`:'';
+ return `<td class="report-progress"><span class="report-progress-value">${esc(value)}</span>${amount}</td>`;
+}
+function mockupCells(t,o){return `${showsProgress(o)?progressCell(t,o):''}${o.showQuantity?`<td class="report-quantity">${t.summary?'':esc(t.quantity??'—')+' '+esc(t.unit||'')}</td>`:''}${o.showDuration!==false?`<td class="report-duration">${esc(t.duration??'—')}</td>`:''}${dateColumns(o).map(c=>dateCell(t,c,o)).join('')}${o.showShift!==false?(t.sectionDatesHidden?'<td class="report-shift"></td>':shiftCell(delta(t.finish,t.baseFinish),isCombinedPrint(o))):''}${dependencyColumns(o).filter(c=>c.key!=='number').map(c=>dependencyCell(t,c.key)).join('')}`;}
 function finishingCalendarFont(o){return Math.max(6,Math.min(11,Number(o.calendarFont)||9));}
 function calendarScale(start,end,o){
  const count=Math.round((end-start)/DAY)+1,calendarWidth=(sheetSize(o.paper,o.orientation).width-6)*(o.compactWorkNames?timelineColumns(o).at(-1)[1]/100:(39-(o.showContractor?contractorWidth:0)-(o.showComment?commentWidth:0))/100),dayWidth=calendarWidth/count;
@@ -257,9 +299,17 @@ function criticalNotes(notes){
 function criticalAppendix(options){
  if(!options.criticalIds?.size)return null;
  const source=options.criticalSource||options.dependencyRows||[];
- const target=source.find(t=>t.id===options.criticalTarget);
+ const byId=new Map(source.map(t=>[t.id,t])),target=byId.get(options.criticalTarget);
+ const context=t=>{
+  if(t.criticalContext)return t.criticalContext;
+  const path=[],seen=new Set([t.id]);
+  for(let parent=byId.get(t.parent);parent&&!seen.has(parent.id);parent=byId.get(parent.parent)){
+   seen.add(parent.id);path.unshift(parent.name);
+  }
+  return [...new Set([...path,t.context,t.zone].filter(Boolean))].join(' · ');
+ };
  const rows=source.filter(t=>!t.summary&&options.criticalIds.has(t.id)&&calendarSpan(t.start,t.finish))
-  .map(t=>({...t,milestone:!!(t.milestone??t.ms),preds:(t.preds||[]).filter(p=>
+  .map(t=>({...t,context:context(t),milestone:!!(t.milestone??t.ms),preds:(t.preds||[]).filter(p=>
    options.criticalLinks?.has(rootWindow().GPR_CRITICAL_PATH?.edgeKey(p.id,t.id,p)))}))
   .sort((a,b)=>a.start.localeCompare(b.start)||a.finish.localeCompare(b.finish));
  if(!rows.length)return null;
@@ -270,7 +320,7 @@ function scheduleReport(pages,options){
  const appendix=options.showCriticalAppendix&&(!options.mode||options.mode==='gantt')?criticalAppendix(options):null;
  if(!appendix)return {markup:html(pages,options),count:pages.length};
  const o={mode:'gantt',title:'Критический путь',paper:options.paper,orientation:options.orientation,
-  date:options.date,today:options.today,compactWorkNames:true,dateLayout:'separate',ganttWidth:55,
+  date:options.date,today:options.today,compactWorkNames:true,showContext:true,dateLayout:'separate',ganttWidth:55,
   showCurrent:true,showBaseline:false,showProgress:false,showDuration:false,showShift:false,
   showGantt:true,showCriticalPath:true,criticalIds:options.criticalIds,criticalLinks:options.criticalLinks,
   criticalAppendix:appendix,dependencyRows:options.criticalSource||options.dependencyRows,criticalScheduleTitle:options.printTitleOverride??options.title};
@@ -323,7 +373,7 @@ function html(pages,options){if(isCombinedPrint(options)&&!options._combinedRend
 function factsHtml(pages,o){return pages.map((p,index)=>{const days=[];for(let d=p.start;d<=p.end;d+=DAY)days.push(new Date(d).toISOString().slice(0,10));const progress=o.showProgress!==false,qty=o.showQuantity!==false,deps=dependencyColumns(o),width=100-29-(o.showContractor?contractorWidth:0)-(o.showComment?commentWidth:0)-(progress?5:0)-(qty?10:0)-deps.reduce((n,c)=>n+c.width,0);return `<section class="report-page report-facts ${o.compactWorkNames?'report-mockup':''} ${o.showGrid===false?'no-calendar-grid':''} ${o.hideHeader?'no-report-header':''}" data-paper="${o.paper||'A3'}"><header><div><span class="report-eyebrow">ФАКТ ПО ДНЯМ</span>${printHeading(o)}</div><div class="report-period">${fmt(p.start)} — ${fmt(p.end)}<small>Готовность на ${esc(o.date)}</small></div></header><div class="report-meta">Дневные объёмы · исходное выполненное включено в итог</div>${overallProgressHtml(o)}${reportMetricsHtml(o)}<div class="report-calendar-wrap"><table class="report-table report-fact-table"><colgroup>${deps.filter(c=>c.key==='number').map(c=>`<col style="width:${c.width}%">`).join('')}<col style="width:29%">${o.showContractor?`<col style="width:${contractorWidth}%">`:''}${o.showComment?`<col style="width:${commentWidth}%">`:''}${progress?'<col style="width:5%">':''}${qty?'<col style="width:10%">':''}${deps.filter(c=>c.key!=='number').map(c=>`<col style="width:${c.width}%">`).join('')}${days.map(()=>`<col style="width:${width/days.length}%">`).join('')}</colgroup><thead><tr>${deps.filter(c=>c.key==='number').map(c=>heading(c.label)).join('')}${heading(o.showTaskNames===false?'Зона / расположение':'Работа / расположение')}${o.showContractor?heading('Подрядчик'):''}${o.showComment?heading('Комментарий'):''}${progress?heading('Готово, %'):''}${qty?heading('Выполнено / объём'):''}${deps.filter(c=>c.key!=='number').map(c=>heading(c.label)).join('')}${days.map(d=>`<th class="report-fact-day ${new Date(day(d)).getUTCDay()===0?'report-sunday-date':''}">${d.slice(8)}.${d.slice(5,7)}<small>${['вс','пн','вт','ср','чт','пт','сб'][new Date(day(d)).getUTCDay()]}</small></th>`).join('')}</tr></thead><tbody>${p.rows.map(t=>`<tr class="${t.summary?'report-group':''}">${deps.filter(c=>c.key==='number').map(c=>dependencyCell(t,c.key)).join('')}<td class="report-name">${nameHtml(t,o)}</td>${o.showContractor?contractorCell(t):''}${o.showComment?commentCell(t):''}${progress?`<td class="report-progress">${esc(t.summary?t.progress??'—':t.progress==null||t.progress==='—'?'0%':t.progress)}</td>`:''}${qty?`<td class="report-quantity">${t.summary?'':esc(t.quantity||'—')+' '+esc(t.unit||'')}</td>`:''}${deps.filter(c=>c.key!=='number').map(c=>dependencyCell(t,c.key)).join('')}${days.map(d=>`<td class="report-fact-day ${new Date(day(d)).getUTCDay()===0?'report-sunday-cell':''}">${t.summary?'':esc(t.facts?.[d]??'')}</td>`).join('')}</tr>`).join('')}</tbody></table></div><footer><span>Календарная сетка · объём за день${esc(dependencyLegend(o))}</span><span>Лист ${(p.combinedPageIndex??index)+1} из ${p.combinedPageCount??pages.length}</span></footer></section>`;}).join('');}
 function linkNotes(t,page,index,pages){return (t.preds||[]).filter(p=>{const src=page.rows.find(x=>x.id===p.id);return !src||day(p.type[0]==='Н'?src.start:src.finish)<page.start||day(p.type[0]==='Н'?src.start:src.finish)>page.end;}).map(p=>{let n=pages.findIndex(q=>q.start===page.start&&q.rows.some(x=>x.id===p.id));if(n<0)n=pages.findIndex(q=>q.rows.some(x=>x.id===p.id));return `<small class="report-link-note">Связь: ${esc(p.label||p.id)} · ${esc(p.type)} · ${n===index?'за пределами периода':n<0?'вне выборки':'лист '+(n+1)}</small>`;}).join('');}
 function cutHtml(pages,o){const cols=[...dependencyColumns(o).filter(c=>c.key==='number').map(c=>[c.key,c.label]),['name',o.showTaskNames===false?'Зона / расположение':'Работа / расположение'],...(o.showContractor?[['contractor','Подрядчик']]:[]),...(o.showComment?[['comment','Комментарий']]:[]),...(o.showProgress!==false?[['progress','Готово, %']]:[]),...(o.showQuantity?[['quantity','Выполнено / объём']]:[]),...(o.showDuration!==false?[['duration','Дней']]:[]),...(o.dateLayout?dateColumns(o).map(c=>[c.key,c.label]):[...(o.showBaseline!==false?[['baseStart','Базовое начало'],['baseFinish','Базовое окончание']]:[]),...(o.showCurrent!==false?[['start','Текущее начало'],['finish','Текущее окончание']]:[])]),...(o.showShift!==false?[['shiftStart','Сдвиг начала, дн.'],['shiftFinish','Сдвиг окончания, дн.']]:[]),...dependencyColumns(o).filter(c=>c.key!=='number').map(c=>[c.key,c.label])];
- return pages.map((p,index)=>`<section class="report-page report-cut ${o.compactWorkNames?'report-mockup':''} ${o.hideHeader?'no-report-header':''}" data-paper="${o.paper||'A3'}"><header><div><span class="report-eyebrow">СРЕЗ К БАЗОВОМУ ПЛАНУ</span>${printHeading(o)}</div><div class="report-period">На ${esc(o.date)}</div></header>${overallProgressHtml(o)}${reportMetricsHtml(o)}<div class="report-calendar-wrap"><table class="report-table report-cut-table"><colgroup>${cols.map(([key])=>`<col style="width:${cols.length===1?100:key==='name'?32:key==='comment'&&cols.length>2?commentWidth:(68-(o.showComment&&cols.length>2?commentWidth:0))/(cols.length-1-(o.showComment&&cols.length>2?1:0))}%">`).join('')}</colgroup><thead><tr>${cols.map(([key,title])=>heading(title,key.startsWith('base')?'report-base-heading':key==='start'||key==='finish'||key==='currentDates'?'report-current-heading':'')).join('')}</tr></thead><tbody>${p.rows.map(t=>`<tr class="${t.summary?'report-group':''} ${esc(t.category||'')}">${cols.map(([key])=>['number','predecessors','successors'].includes(key)?dependencyCell(t,key):key==='name'?`<td class="report-name">${nameHtml(t,o)}</td>`:key==='contractor'?contractorCell(t):key==='comment'?commentCell(t):key==='progress'?`<td class="report-progress">${esc(t.summary?t.progress??'—':t.progress==null||t.progress==='—'?'0%':t.progress)}</td>`:key==='quantity'?`<td class="report-quantity">${t.summary?'':esc(t.quantity??'—')+' '+esc(t.unit||'')}</td>`:key==='duration'?`<td class="report-duration">${esc(t.duration??'—')}</td>`:key==='shiftStart'?shiftCell(delta(t.start,t.baseStart)):key==='shiftFinish'?shiftCell(delta(t.finish,t.baseFinish)):o.dateLayout&&dateColumns(o).some(c=>c.key===key)?dateCell(t,dateColumns(o).find(c=>c.key===key),o):`<td class="report-dates ${key.startsWith('base')?'report-base-column':'report-current-column'}">${t[key]?fmt(day(t[key])):'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div><footer><span>+ позже базового плана; − раньше. Состояние на выбранную дату.${esc(dependencyLegend(o))}</span><span>Лист ${(p.combinedPageIndex??index)+1} из ${p.combinedPageCount??pages.length}</span></footer></section>`).join('');}
+ return pages.map((p,index)=>`<section class="report-page report-cut ${o.compactWorkNames?'report-mockup':''} ${o.hideHeader?'no-report-header':''}" data-paper="${o.paper||'A3'}"><header><div><span class="report-eyebrow">СРЕЗ К БАЗОВОМУ ПЛАНУ</span>${printHeading(o)}</div><div class="report-period">На ${esc(o.date)}</div></header>${overallProgressHtml(o)}${reportMetricsHtml(o)}<div class="report-calendar-wrap"><table class="report-table report-cut-table"><colgroup>${cols.map(([key])=>`<col style="width:${cols.length===1?100:key==='name'?32:key==='comment'&&cols.length>2?commentWidth:(68-(o.showComment&&cols.length>2?commentWidth:0))/(cols.length-1-(o.showComment&&cols.length>2?1:0))}%">`).join('')}</colgroup><thead><tr>${cols.map(([key,title])=>heading(title,key.startsWith('base')?'report-base-heading':key==='start'||key==='finish'||key==='currentDates'?'report-current-heading':'')).join('')}</tr></thead><tbody>${p.rows.map(t=>`<tr class="${t.summary?'report-group':''} ${esc(t.category||'')}">${cols.map(([key])=>['number','predecessors','successors'].includes(key)?dependencyCell(t,key):key==='name'?`<td class="report-name">${nameHtml(t,o)}</td>`:key==='contractor'?contractorCell(t):key==='comment'?commentCell(t):key==='progress'?progressCell(t,o):key==='quantity'?`<td class="report-quantity">${t.summary?'':esc(t.quantity??'—')+' '+esc(t.unit||'')}</td>`:key==='duration'?`<td class="report-duration">${esc(t.duration??'—')}</td>`:key==='shiftStart'?shiftCell(delta(t.start,t.baseStart)):key==='shiftFinish'?shiftCell(delta(t.finish,t.baseFinish)):o.dateLayout&&dateColumns(o).some(c=>c.key===key)?dateCell(t,dateColumns(o).find(c=>c.key===key),o):`<td class="report-dates ${key.startsWith('base')?'report-base-column':'report-current-column'}">${t[key]?fmt(day(t[key])):'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div><footer><span>+ позже базового плана; − раньше. Состояние на выбранную дату.${esc(dependencyLegend(o))}</span><span>Лист ${(p.combinedPageIndex??index)+1} из ${p.combinedPageCount??pages.length}</span></footer></section>`).join('');}
 function drawLinks(document){
  const root=document.getElementById('printRoot'),geometry=rootWindow().GPR_LINKS;
  for(const page of root.querySelectorAll('.report-page')){
@@ -453,7 +503,7 @@ function fitPages(document){const root=document.getElementById('printRoot'),page
 }
 let flushPrintLayout=()=>{};
 function rootWindow(){return typeof window!=='undefined'?window:globalThis;}
-function prepare(document,rows,options,keepToolbar=false){if(isCombinedPrint(options))options.combinedMetricRows=rows.metricRows||rows;options.dependencyRows=rows.dependencyRows||rows;options.criticalSource=rows.criticalSource||options.dependencyRows;const printable=options.showTaskNumbers!==false||options.showPredecessors||options.showSuccessors||isReadableMockup(options)?dependencyRows(rows,options.dependencyRows):rows;const pages=plan(printable,options.start,options.end,options.paper,options.span,options.mode,options.targetPages,options);if(options.showMetrics||options.showOverallProgress)options.metrics=metrics(rows.metricRows||rows,{...options.metricHistory,asOf:options.today});const root=document.getElementById('printRoot');const {markup,count}=scheduleReport(pages,options);if(keepToolbar)replacePages(root,markup);else root.innerHTML=markup;let style=document.getElementById('printPageStyle');if(!style){style=document.createElement('style');style.id='printPageStyle';document.head.appendChild(style);}root.dataset.rowTint=options.showRowTint?'1':'0';root.dataset.orientation=paperOrientation(options);root.dataset.paper=options.paper==='A4'?'A4':'A3';style.textContent=`@page{size:${root.dataset.paper} ${root.dataset.orientation};margin:10mm}`;root.dataset.links=options.showLinks||options.showCriticalPath||options.showCriticalAppendix?'1':'0';root.dataset.allLinks=options.showLinks?'1':'0';document.getElementById('printRoot').dataset.fit=options.targetPages||options.fillHeight?'1':'0';root.dataset.fillHeight=options.fillHeight?'1':'0';root.dataset.autoSpacing=options.autoSpacing===false?'0':'1';if(document.getElementById('printRoot').getClientRects?.().length){fitPages(document);drawLinks(document);}return count;}
+function prepare(document,rows,options,keepToolbar=false){options.progressHasQuantity=!options.showQuantity&&rows.some(t=>t.progressQuantity);if(isCombinedPrint(options))options.combinedMetricRows=rows.metricRows||rows;options.dependencyRows=rows.dependencyRows||rows;options.criticalSource=rows.criticalSource||options.dependencyRows;const printable=options.showTaskNumbers!==false||options.showPredecessors||options.showSuccessors||isReadableMockup(options)?dependencyRows(rows,options.dependencyRows):rows;const pages=plan(printable,options.start,options.end,options.paper,options.span,options.mode,options.targetPages,options);if(options.showMetrics||options.showOverallProgress)options.metrics=metrics(rows.metricRows||rows,{...options.metricHistory,asOf:options.today});const root=document.getElementById('printRoot');const {markup,count}=scheduleReport(pages,options);if(keepToolbar)replacePages(root,markup);else root.innerHTML=markup;let style=document.getElementById('printPageStyle');if(!style){style=document.createElement('style');style.id='printPageStyle';document.head.appendChild(style);}root.dataset.rowTint=options.showRowTint?'1':'0';root.dataset.orientation=paperOrientation(options);root.dataset.paper=options.paper==='A4'?'A4':'A3';style.textContent=`@page{size:${root.dataset.paper} ${root.dataset.orientation};margin:10mm}`;root.dataset.links=options.showLinks||options.showCriticalPath||options.showCriticalAppendix?'1':'0';root.dataset.allLinks=options.showLinks?'1':'0';document.getElementById('printRoot').dataset.fit=options.targetPages||options.fillHeight?'1':'0';root.dataset.fillHeight=options.fillHeight?'1':'0';root.dataset.autoSpacing=options.autoSpacing===false?'0':'1';if(document.getElementById('printRoot').getClientRects?.().length){fitPages(document);drawLinks(document);}return count;}
 function replacePages(root,markup){
  for(const page of root.querySelectorAll(':scope > .report-page'))page.remove();
  root.insertAdjacentHTML('beforeend',markup);
@@ -467,7 +517,7 @@ function close(document){
  root.replaceChildren();
 }
 function preview(document,rows,options){
- let pages=prepare(document,rows,options);const root=document.getElementById('printRoot'),ganttMode=!options.mode||options.mode==='gantt',hasGantt=ganttMode&&options.compactWorkNames,width=ganttWidth(options)??timelineColumns(options).at(-1)[1];
+ let pages=prepare(document,rows,options);const root=document.getElementById('printRoot'),ganttMode=!options.mode||options.mode==='gantt',hasGantt=ganttMode&&options.compactWorkNames,width=Math.round(timelineColumns({...options,showGantt:true}).at(-1)[1]);
  const appendixAvailable=ganttMode&&options.criticalIds&&!!criticalAppendix(options);
  const rowTintControl=ganttMode?`<label class="report-width-control"><input type="checkbox" id="reportRowTint" ${options.showRowTint?'checked':''}> Подсветить строки по видам работ</label>`:'';
  const onlyWorkControl=ganttMode?'<label class="report-width-control"><input type="checkbox" id="reportOnlyWorkRows"> Только работы</label>':'';
@@ -500,10 +550,15 @@ function preview(document,rows,options){
   }
   if(calendarFont)options.calendarFont=+calendarFont.value;
   if(slider)options.ganttWidth=+slider.value;
-  if(options.showGantt!==false&&(slider||calendarFont)){const cols=new Map(timelineColumns(options));for(const page of root.querySelectorAll('.report-page[data-start]:not(.report-critical-appendix)')){
+  if(slider){
+   const output=document.getElementById('reportGanttWidthValue'),actual=timelineColumns({...options,showGantt:true}).at(-1)[1];
+   output.textContent=Math.round(actual)+'%';
+   output.title=actual<+slider.value?'Часть ширины заняли столбцы. Для более широкого Ганта выберите альбомный формат или больший лист.':'';
+  }
+  if(slider||calendarFont){const cols=new Map(timelineColumns(options));for(const page of root.querySelectorAll('.report-page[data-start]:not(.report-critical-appendix)')){
    if(calendarFont)page.style.setProperty('--finishing-calendar-font',finishingCalendarFont(options)+'pt');
    for(const col of page.querySelectorAll('col[data-column]'))if(cols.has(col.dataset.column))col.style.width=cols.get(col.dataset.column)+'%';
-   const scale=calendarScale(+page.dataset.start,+page.dataset.end,options);page.querySelector('.report-months').innerHTML=scale.months;page.querySelector('.report-days').innerHTML=scale.days;page.dataset.calendarDetail=scale.detail;
+   if(options.showGantt!==false){const scale=calendarScale(+page.dataset.start,+page.dataset.end,options);page.querySelector('.report-months').innerHTML=scale.months;page.querySelector('.report-days').innerHTML=scale.days;page.dataset.calendarDetail=scale.detail;}
   }}if(options.mode==='dynamics'&&options.layout!=='fit'){pages=rootWindow().GPR_CUTS.repaginate(document,rows,options);root.querySelector('.report-actions>b').textContent='Предпросмотр · '+(options.paper||'A3')+' · Листов: '+pages;}if(isReadableMockup(options)&&options.layout!=='fit'){pages=repaginateMockup(document,rows,options);root.querySelector('.report-actions>b').textContent='Предпросмотр · '+(options.paper||'A3')+' · Листов: '+pages;}fitPages(document);drawLinks(document);sizeInfo();
  };
  const orientation=document.getElementById('reportOrientation'),showGantt=document.getElementById('reportShowGantt');
