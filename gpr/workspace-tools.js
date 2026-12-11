@@ -7,7 +7,7 @@ const filterOrder=new Set;
 function filterChanged(key){filterOrder.delete(key);filterOrder.add(key);}
 function clearFilters(){for(const values of Object.values(state))values.clear();filterOrder.clear();}
 let redraw=()=>{};
-function mount(host,render){redraw=render;if(document.getElementById('workspaceTools'))return;const box=document.createElement('div');box.id='workspaceTools';box.className='workspace-tools';box.innerHTML=`<details class="multi-filter" data-key="names"><summary>Работы: все</summary><input type="search" autocomplete="off" placeholder="Название или номера через ;" aria-label="Найти в списке работ по названию или номерам"><button type="button" data-clear>Сбросить</button><div class="multi-options"></div></details><details class="multi-filter" data-key="contractors"><summary>Подрядчики: все</summary><input type="search" autocomplete="off" placeholder="Найти подрядчика" aria-label="Найти в списке подрядчиков"><button type="button" data-clear>Сбросить</button><div class="multi-options"></div></details><label><input type="checkbox" id="calendarFacts"> Факт по дням · календарь</label><label><input type="checkbox" id="quantityColumns"> Выполнено / объём</label>`;host.append(box);box.querySelectorAll('.multi-filter').forEach(d=>{d.querySelector('input').oninput=e=>{for(const l of d.querySelectorAll('.multi-options label'))l.hidden=!l.textContent.toLowerCase().includes(e.target.value.toLowerCase());};d.querySelector('[data-clear]').onclick=()=>{state[d.dataset.key].clear();d.querySelectorAll('input[type=checkbox]').forEach(i=>i.checked=false);caption(d);redraw();};});box.querySelector('#calendarFacts').onchange=()=>redraw();box.querySelector('#quantityColumns').onchange=()=>{document.body.classList.toggle('quantity-columns',quantity());redraw();};compactControls(host);}
+function mount(host,render){redraw=render;if(document.getElementById('workspaceTools'))return;const box=document.createElement('div');box.id='workspaceTools';box.className='workspace-tools';box.innerHTML=`<details class="multi-filter" data-key="names"><summary>Работы: все</summary><input type="search" autocomplete="off" placeholder="Название или номера через ;" aria-label="Найти в списке работ по названию или номерам"><button type="button" data-clear>Сбросить</button><div class="multi-options"></div></details><details class="multi-filter" data-key="contractors"><summary>Подрядчики: все</summary><input type="search" autocomplete="off" placeholder="Найти подрядчика" aria-label="Найти в списке подрядчиков"><button type="button" data-clear>Сбросить</button><div class="multi-options"></div></details><label><input type="checkbox" id="calendarFacts"> Факт по дням · календарь</label><label><input type="checkbox" id="quantityColumns"> Выполнено / объём</label>`;host.append(box);box.querySelectorAll('.multi-filter').forEach(d=>{d.querySelector('input').oninput=e=>{for(const l of d.querySelectorAll('.multi-options label'))l.hidden=!l.textContent.toLowerCase().includes(e.target.value.toLowerCase());};d.querySelector('[data-clear]').onclick=()=>{state[d.dataset.key].clear();d.querySelectorAll('input[type=checkbox]').forEach(i=>i.checked=false);caption(d);redraw();};});box.querySelector('#calendarFacts').onchange=e=>{const gantt=host.querySelector('[data-view=gantt]');if(e.target.checked&&gantt&&!gantt.classList.contains('on'))gantt.click();else redraw();};box.querySelector('#quantityColumns').onchange=()=>{document.body.classList.toggle('quantity-columns',quantity());redraw();};compactControls(host);}
 function caption(d){const n=state[d.dataset.key].size;d.querySelector('summary').textContent=(dimensions.get(d.dataset.key)?.label||(d.dataset.key==='names'?'Работы':'Подрядчики'))+': '+(n?'выбрано '+n:'все');}
 const optionSignatures=new Map;
 function options(tasks,{showNames=true,showContractors=true,candidates={}}={}){
@@ -182,7 +182,8 @@ function compactControls(host){
  for(const id of facade?['segGroup','fCat','fStage','fSearch','lookAhead']:['rowMode','groupFilter','search','lookAhead','hideDone'])move(id,main);
  for(const filter of host.querySelectorAll('.multi-filter'))main.append(filter);
  for(const id of facade?['facadeRangeStart','facadeRangeEnd','facadePeriodOnly','segZoom','bToday','bLinks','bCollapse','bReset']:['rangeStart','rangeEnd','periodOnly','zooms','showLinks','collapse'])move(id,calendar);
- for(const id of ['includeOverdue','compact','nameWidth','calendarFacts','quantityColumns',...(facade?['fCrit','fSort','fType','fCon','cutDate','refreshCut']:['baselineSelect','reportDate','compareDate','compare'])])move(id,content);
+ move('calendarFacts',calendar);
+ for(const id of ['includeOverdue','compact','nameWidth','quantityColumns',...(facade?['fCrit','fSort','fType','fCon','cutDate','refreshCut']:['baselineSelect','reportDate','compareDate','compare'])])move(id,content);
  for(const el of [...host.querySelectorAll('.extra-settings,.mock-legend,.legend')])if(!more.contains(el))content.append(el);
  for(const el of [...host.querySelectorAll('.controls,.mock-toolbar,.workspace-tools')])if(!el.children.length&&!el.id)el.remove();
  const refresh=()=>{
@@ -198,7 +199,70 @@ function compactControls(host){
  new MutationObserver(()=>{const fin=document.getElementById('finishingFilters');if(fin&&fin.parentElement!==host){host.insertBefore(fin,main);}}).observe(host,{childList:true,subtree:true});
  refresh();
 }
-function calendar(host,tasks,start,end,editable,save){let a=Date.parse(start.slice(0,10)+'T00:00:00Z'),b=Date.parse(end.slice(0,10)+'T00:00:00Z');if(!Number.isFinite(a+b)||b<a||b-a>730*DAY){host.innerHTML='<p>Укажите период от 1 до 730 дней.</p>';return;}const fullEnd=b;const pageOffset=+(host.dataset.factOffset||0);a=Math.min(b,Math.max(a,a+pageOffset*14*DAY));b=Math.min(b,a+13*DAY);const days=[];for(let d=a;d<=b;d+=DAY)days.push(new Date(d).toISOString().slice(0,10));const number=n=>Number(n||0).toLocaleString('ru-RU');host.innerHTML=`<p class="fact-note"><button type="button" id="factPrev" ${pageOffset<=0?'disabled':''}>← 14 дней</button> ${days[0]} — ${days.at(-1)} <button type="button" id="factNext" ${b>=fullEnd?'disabled':''}>14 дней →</button><br>Дневной прирост объёма. Новое число заменяет запись дня; пустая ячейка удаляет её. Процент считается по объёму; исходное выполненное учитывается отдельно. Ввод открыт на любые даты. В готовности учитываются объёмы до выбранной даты включительно.</p><table class="fact-calendar"><thead><tr><th>Работа / расположение</th><th>Готово</th>${quantity()?'<th>Выполнено / объём</th>':''}${days.map(d=>`<th class="${new Date(d+'T00:00:00Z').getUTCDay()===0?'sunday-date':''}">${d.slice(8)}.${d.slice(5,7)}</th>`).join('')}</tr></thead><tbody>${tasks.filter(t=>!t.summary).map(t=>`<tr><td><b>${esc(t.name)}</b><small>${esc(t.context||'')}</small></td><td>${t.percentLabel||'0%'}</td>${quantity()?`<td>${number(done(t))} / ${t.vol??'—'} ${esc(t.unit)}</td>`:''}${days.map(d=>`<td class="${new Date(d+'T00:00:00Z').getUTCDay()===0?'sunday-band':''}">${editable?`<input type="number" min="0" step="any" data-fact-task="${esc(t.id)}" data-fact-day="${d}" value="${t.facts?.[d]??''}" aria-label="${esc(t.name)} ${d}" title="${esc(t.unit||'Укажите единицу и объём в карточке работы')}">`:esc(t.facts?.[d]??'')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;host.querySelector('#factPrev').onclick=()=>{host.dataset.factOffset=Math.max(0,pageOffset-1);redraw();};host.querySelector('#factNext').onclick=()=>{host.dataset.factOffset=pageOffset+1;redraw();};host.querySelectorAll('[data-fact-task]').forEach(el=>{el.onkeydown=e=>{if(e.key==='Enter')el.blur();};el.onchange=async()=>{el.disabled=true;try{await save(el.dataset.factTask,el.dataset.factDay,el.value);}catch(e){alert(e.message||String(e));el.disabled=false;el.focus();}};});}
+const factSpans=[14,28,35,40,45];
+function calendar(host,tasks,start,end,editable,save){
+ const first=Date.parse(start.slice(0,10)+'T00:00:00Z'),last=Date.parse(end.slice(0,10)+'T00:00:00Z');
+ if(!Number.isFinite(first+last)||last<first||last-first>=730*DAY){
+  host.innerHTML='<p>Укажите период от 1 до 730 дней.</p>';
+  return;
+ }
+ const savedSpan=Number(host.dataset.factSpan),span=factSpans.includes(savedSpan)?savedSpan:factSpans[0];
+ const period=start+':'+end;
+ const samePeriod=host.dataset.factPeriod===period;
+ const pageCount=Math.ceil(((last-first)/DAY+1)/span);
+ const offset=samePeriod?Math.min(pageCount-1,Number(host.dataset.factOffset)||0):0;
+ const from=first+offset*span*DAY,to=Math.min(last,from+(span-1)*DAY);
+ const days=[];
+ for(let d=from;d<=to;d+=DAY){
+  const date=new Date(d);
+  days.push({iso:date.toISOString().slice(0,10),sunday:date.getUTCDay()===0});
+ }
+ const previous=samePeriod?host.querySelector('.fact-scroll'):null;
+ const position=previous&&{left:previous.scrollLeft,top:previous.scrollTop};
+ host.dataset.factPeriod=period;
+ host.dataset.factOffset=offset;
+ const showQuantity=quantity();
+ const number=n=>Number(n||0).toLocaleString('ru-RU');
+ const dateLabel=({iso})=>iso.slice(8)+'.'+iso.slice(5,7)+'.'+iso.slice(0,4);
+ const rows=tasks.filter(t=>!t.summary);
+ host.innerHTML=`<div class="fact-toolbar">
+  <button type="button" class="btn" id="factPrev" aria-label="Предыдущий интервал" ${offset===0?'disabled':''}>←</button>
+  <span aria-live="polite">${dateLabel(days[0])} — ${dateLabel(days.at(-1))}</span>
+  <button type="button" class="btn" id="factNext" aria-label="Следующий интервал" ${offset===pageCount-1?'disabled':''}>→</button>
+  <select id="factSpan" aria-label="Дней в календаре факта">${factSpans.map(n=>`<option value="${n}" ${n===span?'selected':''}>${n} дней</option>`).join('')}</select>
+ </div>
+ <p class="fact-note">${editable?'Введите прирост объёма за день. Новое число заменяет запись, пустая ячейка удаляет её. Для ввода задайте объём работы в карточке.':'Дневной прирост объёма по сохранённым записям.'}</p>
+ ${rows.length?`<div class="fact-scroll" tabindex="0" role="region" aria-label="Дневной факт по работам"
+  style="--fact-day-count:${days.length};--fact-quantity-width:${showQuantity?'7.5rem':'0px'}">
+  <table class="fact-calendar"><thead><tr><th scope="col">Работа / расположение</th><th scope="col">Готово</th>
+  ${showQuantity?'<th scope="col" class="fact-quantity">Выполнено / объём</th>':''}
+  ${days.map(d=>`<th scope="col" class="${d.sunday?'sunday-date':''}">${dateLabel(d).slice(0,5)}</th>`).join('')}
+  </tr></thead><tbody>${rows.map(t=>`<tr><th scope="row"><b>${esc(t.name)}</b><small>${esc(t.context||'')}</small></th>
+   <td>${esc(t.percentLabel||'0%')}</td>${showQuantity?`<td>${number(done(t))} / ${esc(t.vol??'—')} ${esc(t.unit)}</td>`:''}
+   ${days.map(({iso,sunday})=>`<td class="${sunday?'sunday-band':''}">${editable&&t.vol>0?
+    `<input type="number" min="0" step="any" inputmode="decimal" data-fact-task="${esc(t.id)}" data-fact-day="${iso}" value="${esc(t.facts?.[iso]??'')}" aria-label="Факт ${esc(t.name)} ${iso}" title="${esc(t.unit||'Дневной объём')}">`:
+    esc(t.facts?.[iso]??'—')}</td>`).join('')}</tr>`).join('')}</tbody></table>
+  </div>`:'<p class="fact-note">По выбранным фильтрам нет работ.</p>'}`;
+ const scroll=host.querySelector('.fact-scroll');
+ if(previous&&scroll){scroll.scrollLeft=position.left;scroll.scrollTop=position.top;}
+ const goTo=page=>{
+  host.dataset.factOffset=page;
+  if(scroll){scroll.scrollLeft=0;scroll.scrollTop=0;}
+  redraw();
+ };
+ host.querySelector('#factPrev').onclick=()=>goTo(offset-1);
+ host.querySelector('#factNext').onclick=()=>goTo(offset+1);
+ host.querySelector('#factSpan').onchange=e=>{host.dataset.factSpan=e.target.value;goTo(0);};
+ for(const input of host.querySelectorAll('[data-fact-task]')){
+  input.onkeydown=e=>{if(e.key==='Enter')input.blur();};
+  input.onchange=async()=>{
+   input.disabled=true;
+   try{await save(input.dataset.factTask,input.dataset.factDay,input.value);}
+   catch(e){alert(e.message||String(e));input.disabled=false;input.focus();}
+   finally{input.disabled=false;}
+  };
+ }
+}
 root.GPR_WORKSPACE={renderMetrics,printMetricHistory,mount,options,dimensionFilters,refreshFilters,filterChanged,clearFilters,selection,accepts,active,quantity,facts,asOf,done,putFact,quantityCell,title,printControls,configurePrint,printOptions,pageEstimate,calendar,esc};
 })(window);
 

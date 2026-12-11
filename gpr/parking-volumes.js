@@ -116,13 +116,22 @@ function dailyHtml(data,ctx,printColumns=null){
  const rows=groups?groups.map(group=>`<tr class="pa-print-group"><th scope="rowgroup" colspan="${4+columns.length+days.length}">${esc(group.label)}</th></tr>
   ${group.entries.map(rowHtml).join('')}`).join(''):entries.map(rowHtml).join('');
  const note=print?'':'<p class="pa-note">В ячейке сверху — план, снизу — факт по дневной записи. Анкеры и сваи распределяются целыми штуками. Устройство и натяжение анкеров считаются отдельно. В режиме «Остаток» учитывается готовность на выбранную дату.</p>';
- return `<div class="pa-scroll"><table class="pa-table pa-daily">${print?printWidths(columns,days.length,!!groups):''}
+ const scrollAttrs=print?'class="pa-scroll"':`class="pa-scroll pa-daily-scroll"
+  data-pa-scroll-key="${esc(data.kind+':'+days[0])}" tabindex="0" role="region"
+  aria-label="План и факт по дням — ${esc(data.label)}" style="--pa-day-count:${days.length}"`;
+ return `<div ${scrollAttrs}><table class="pa-table pa-daily">${print?printWidths(columns,days.length,!!groups):''}
   <thead><tr><th${rowspan}>Работа / захватка</th>${dates}${amountHeaders}
   <th class="pa-print-tempo"${rowspan}>Нужно в рабочий день</th>
   ${print?monthHeadings(days)+'</tr><tr>': ''}${headings}</tr></thead><tbody>${rows}</tbody></table></div>${note}`;
 }
 function missingHtml(model){const missing=model.entries.filter(e=>!e.known);return missing.length?'<details class="pa-missing-list"><summary>Не заполнен объём: '+missing.length+' работ — исключены из сумм</summary>'+missing.map(e=>'<button type="button" data-pa-work="'+esc(e.t.id)+'">'+esc(e.t.name)+' · '+esc(e.t.zone||'Без захватки')+'</button>').join('')+'</details>':'';}
+function dailyScrollPositions(host){
+ return new Map([...host.querySelectorAll('.pa-daily-scroll')].map(view=>[
+  view.dataset.paScrollKey,{left:view.scrollLeft,top:view.scrollTop}
+ ]));
+}
 function render(host,ctx){if(!state.day)state.day=ctx.asOf;
+ const previousScroll=dailyScrollPositions(host),workspaceTop=host.scrollTop;
  const kinds=state.panel==='daily'?new Set(dailyData(ctx.tasks,ctx,true).entries.map(e=>e.kind)):new Set;
  const available=Object.entries(names).filter(([kind])=>kinds.has(kind));
  if(state.panel==='daily'&&available.length){
@@ -134,9 +143,13 @@ function render(host,ctx){if(!state.day)state.day=ctx.asOf;
  const redraw=()=>render(host,ctx);
  const panel=host.querySelector('#paDailyTables');
  const picker=host.querySelector('.pa-kind-picker');
- const drawDaily=()=>{
+ const drawDaily=(positions=dailyScrollPositions(panel))=>{
   const data=dailyData(ctx.tasks,ctx),groups=dailyGroups(data);
   panel.innerHTML=groups.length?groups.map(group=>dailyHeading(group)+dailyHtml(group,ctx)).join(''):dailyHtml(data,ctx);
+  for(const view of panel.querySelectorAll('.pa-daily-scroll')){
+   const position=positions.get(view.dataset.paScrollKey);
+   if(position){view.scrollLeft=position.left;view.scrollTop=position.top;}
+  }
   panel.querySelectorAll('[data-pa-work]').forEach(b=>b.onclick=()=>ctx.openTask?.(b.dataset.paWork));
   for(const input of panel.querySelectorAll('[data-pa-fact-task]')){
    input.onchange=async()=>{
@@ -158,7 +171,8 @@ function render(host,ctx){if(!state.day)state.day=ctx.asOf;
   picker.onchange=change;
   picker.querySelector('[data-pa-all]').onclick=()=>{boxes.forEach(b=>b.checked=true);change();};
   picker.querySelector('[data-pa-clear]').onclick=()=>{boxes.forEach(b=>b.checked=false);change();};
-  drawDaily();
+  drawDaily(previousScroll);
+  if(previousScroll.size)host.scrollTop=workspaceTop;
  }
  host.querySelectorAll('[data-pa-panel]').forEach(b=>b.onclick=()=>{state.panel=b.dataset.paPanel;redraw();});host.querySelectorAll('[data-pa-work]').forEach(b=>b.onclick=()=>ctx.openTask?.(b.dataset.paWork));host.querySelector('#paPrint').onclick=()=>openPrint(ctx);for(const [id,key]of [['paFoundationRate','foundationRate'],['paAboveRate','aboveRate']]){const el=host.querySelector('#'+id);if(el)el.onchange=()=>{if(!Number.isFinite(+el.value)||+el.value<=0){el.value=state[key];return;}state[key]=+el.value;redraw();};}if(picker){host.querySelector('#paDay').onchange=e=>{if(Number.isFinite(time(e.target.value))){state.day=e.target.value;redraw();}};host.querySelector('#paSpan').onchange=e=>{state.span=+e.target.value;redraw();};host.querySelector('#paRemaining').onchange=e=>{state.remaining=e.target.checked;redraw();};for(const [id,sign]of [['paPrev',-1],['paNext',1]])host.querySelector('#'+id).onclick=()=>{state.day=stamp(time(state.day)+sign*state.span*DAY);redraw();};}}
 let dailyPrintSettings={paper:'A3',orientation:'landscape',mode:'paged',scale:100,days:14,dateFont:7,columns:defaultQuantityColumns};

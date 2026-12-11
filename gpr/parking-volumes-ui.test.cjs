@@ -42,6 +42,33 @@ test('Daily planning offers longer ranges and prints all 45 days, including the 
  assert.match(sheets.at(-1).querySelector('.pa-kind-heading').textContent,/08\.01\.27 — 10\.01\.27/);
 });
 
+test('Daily fact keeps its scroll position when the same period is rendered after saving',async()=>{
+ const {document}=parseHTML('<main></main>');
+ const host=document.querySelector('main');
+ const task={...fixtures[1],finish:'2027-01-10',facts:{}};
+ Object.assign(P.state,{panel:'daily',kind:'anchors',kinds:undefined,day:'2026-11-27',span:45,remaining:false});
+ const ctx={tasks:[task],asOf:'2026-11-27',canEdit:true,saveFact:async(id,day,value)=>{
+  task.facts[day]=Number(value);
+  P.render(host,ctx);
+ }};
+ P.render(host,ctx);
+ const scroller=()=>host.querySelector('.pa-daily-scroll');
+ const input=()=>host.querySelector('[data-pa-fact-day="2027-01-10"]');
+ assert.equal(scroller().style.getPropertyValue('--pa-day-count'),'45');
+ assert.equal(scroller().querySelectorAll('thead th').length,49);
+ scroller().scrollLeft=1500;
+ scroller().scrollTop=160;
+ host.scrollTop=70;
+ input().value='2';
+ await input().onchange();
+ assert.equal(input().value,'2');
+ assert.equal(scroller().scrollLeft,1500);
+ assert.equal(scroller().scrollTop,160);
+ assert.equal(host.scrollTop,70);
+ host.querySelector('#paDay').onchange({target:{value:'2026-11-28'}});
+ assert.notEqual(scroller().scrollLeft,1500);
+});
+
 test('Printed dates are separate and optional quantity columns use recorded facts',()=>{
  const {document}=parseHTML('<html><head></head><body><main></main><div id="printRoot"></div></body></html>');
  global.document=document;
