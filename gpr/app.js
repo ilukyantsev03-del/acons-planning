@@ -132,6 +132,7 @@ function wouldCycle(tid,pid){
 function stageOf(t){return stages[t.stage]}
 function stOrder(t){return stageOf(t)?.order??999}
 const W=window.GPR_WORKSPACE;
+const StartConfirmation=window.GPR_START_CONFIRMATION;
 const validFacadeDate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&+s.slice(0,4)>=1900&&+s.slice(0,4)<=2200;
 function facadePeriod(){
   const a=$('facadeRangeStart').value,b=$('facadeRangeEnd').value;
@@ -264,12 +265,16 @@ function facadeDateCells(start,finish,baseStart,baseFinish){
   <span class="date-base"><b>База</b><span>${range(baseStart,baseFinish)}</span></span>
  </span><span class="facade-date-shift ${delta>0?'late':delta<0?'early':''}">${delta==null?'—':(delta>0?'+':'')+delta+' дн.'}</span>`;
 }
+function facadeStartReminder(task,range,day){
+ return StartConfirmation.needed(task,range?isoOf(range.s):'',day,facadeTaskStatus(task).kind,(task._m?.pct||0)*100);
+}
 function render(){
   if(!loaded.tasks||!loaded.stages) return;
   updateRateColumns();
   const workspace=window.GPR_WORKSPACE;
   compute();
   $('criticalToolbar').hidden=facadeView==='cut'||workspace.facts();
+  $('startReminderFilter').hidden=facadeView!=='gantt'||workspace.facts();
   refreshFacadeCritical();
   if(facadeView==='cut'){cuts.render();renderKpis();return;}
   renderFilters();renderKpis();renderSelectionMetrics();
@@ -287,7 +292,8 @@ function render(){
   $('ttl').textContent=settings.title||'График фасадных работ';
   range();holidays.update();px=PX[ui.zoom];
   const W=(T1-T0+1)*px;
-  const list=filtered(false);
+  const reminderDay=StartConfirmation.today(),onlyReminders=$('startReminderOnly').checked;
+  const list=filtered(false).filter(t=>!onlyReminders||facadeStartReminder(t,S[t.id],reminderDay));
   const facadeNumbers=new Map(window.GPR_REPORT.dependencyRows(Object.values(tasks),Object.values(tasks)).map(t=>[t.id,t.reportNumber]));
   const gs=groups(list);
   // header
@@ -319,13 +325,13 @@ function render(){
   const RH=$('compact').checked?38:48, GH=$('compact').checked?34:44;
   for(const g of gs){
     if(g.label!==null){
-      const closed=ui.collapsed.has(g.key);
+      const closed=!onlyReminders&&ui.collapsed.has(g.key);
       const done=g.items.filter(t=>t._m.complete).length,b=facadePrintBase(g.items);
       body+=`<div class="row grp${ui.group==='stage'?' stage-group':''}${closed?' closed':''}" data-g="${esc(g.key)}"><div class="lab"><span class="facade-work-number"></span><span class="caret">▾</span><div class="t"><div class="n" title="${esc(g.label)}${g.note?'\nПримечание: '+esc(g.note):''}"><span class="entry-group-label">${esc(g.label)}</span> ${canWrite?`<button type="button" class="entry-add entry-add-group" data-entry-facade="${esc(g.key)}" data-entry-kind="${esc(ui.group)}" aria-label="Добавить работу в раздел">+ Работа</button>`:''}<span class="cnt">${g.items.length} работ, выполнено ${done}${g.note?', есть примечание':''}</span></div></div><span class="p" title="Средняя готовность работ группы">${nf(g.percent,1)}%</span><span class="task-status"></span><span class="cr planned-rate"></span><span class="cr fact-rate"></span><span class="cn">${g.s!=null?g.f-g.s+1:''}</span>${facadeDateCells(g.s,g.f,dateNumber(b.baseStart),dateNumber(b.baseFinish))}${ui.crit!=='off'?'<span class="critical-reserve"></span>':''}${window.GPR_WORKSPACE.quantity()?'<span class="quantity-facade"></span>':''}</div><div class="trk" style="width:${W}px">${g.s!=null?`<div class="gbar" style="left:${X(g.s)}px;width:${(g.f-g.s+1)*px}px"></div>`:''}</div></div>`;
       y+=GH; if(closed) continue;
     }
     for(const t of g.items){
-      const r=S[t.id], m=t._m;
+      const r=S[t.id], m=t._m, reminder=facadeStartReminder(t,r,reminderDay);
       visibleIds.push(t.id);
       const pc=nf(window.GPR_CUTS.displayProgress(m.pct*100))+'%';
       let tr='';
@@ -337,7 +343,7 @@ function render(){
         tr+=`<div class="${cls}" data-id="${t.id}" style="left:${X(r.s)}px;width:${Math.max((r.f-r.s+1)*px,3)}px"><div class="dn" style="width:${m.pct*100}%"></div><div class="rz"></div></div>`;
       } else if(!t.finishOnly) tr+=`<div class="nodate" style="left:${X(TODAY)+8}px">сроки не заданы</div>`;
       if(m.bs!=null) tr+=`<div class="bl" style="left:${X(m.bs)}px;width:${(m.bf-m.bs+1)*px}px"></div>`;
-      body+=`<div class="row${ui.sel===t.id?' sel':''}" data-id="${t.id}"><div class="lab"><span class="facade-work-number" title="Номер работы как в печати">${window.GPR_TASK_BATCH.number(t,t.num??facadeNumbers.get(t.id)??'',canWrite)}</span><div class="t"><div class="n" title="${esc(t.name)}">${esc(t.name)}${canWrite?`<button type="button" class="entry-add entry-add-row" data-entry-after="${esc(t.id)}" aria-label="Добавить работу после текущей" title="Добавить работу после этой">+</button>`:''}</div><div class="s">${esc(subtitle(t))}</div></div><span class="p ${pctClass(t)}">${canWrite?`<input class="percentin" type="number" min="0" max="100" step="0.1" data-id="${t.id}" value="${window.GPR_CUTS.displayProgress(m.pct*100)}" aria-label="Готовность, %">`:pc}</span>${facadeStatusCell(t)}${crit&&FL[t.id]<0?`<span class="fl" title="Отрицательный резерв: не успевает к сроку">${FL[t.id]}</span>`:''}<span class="cr planned-rate">${t.vol?(canWrite?`<input class="ratein${t.rateExp>0?' set':''}" type="number" step="any" min="0" data-id="${t.id}" value="${t.rateExp??''}" placeholder="" aria-label="Расчётная выработка" title="${rateFact(t)!=null?'По факту сейчас: '+nf(rateFact(t),1)+' '+esc(rateUnit(t))+'. ':''}Введите свою выработку, ${esc(rateUnit(t))}">`:(t.rateExp>0?nf(t.rateExp,1):'—')):''}</span><span class="cr fact-rate" title="Средний темп по дневным записям, от первой записи до выбранной даты. Ранее выполненный объём не включён.">${rateFact(t)!=null?nf(rateFact(t),1):'—'}<small class="rate-unit">${!t.ms&&t.vol?esc(rateUnit(t)):''}</small></span><span class="cn">${canWrite&&!t.stretch&&!t.ms&&!t.finishOnly?`<input class="durin" type="number" min="1" data-id="${t.id}" value="${t.dur??''}" aria-label="Длительность, дней" title="Длительность, календарных дней — измените и нажмите Enter">`:(r&&!t.finishOnly?(r.f-r.s+1):'—')}</span>${facadeDateCells(startOf(t,r),finishOf(t,r),m.bs,m.bf)}${ui.crit!=='off'?`<span class="critical-reserve ${crit?'is-critical':''}">${ui.crit==='stage'&&FL[t.id]!=null?FL[t.id]+' дн.':esc(Critical.reserveLabel(facadeCritical.reserve.get(t.id)))}</span>`:''}${window.GPR_WORKSPACE.quantity()?`<span class="quantity-facade">${nf(m.done,1)} / ${t.vol??'—'} ${esc(t.unit)}</span>`:''}</div><div class="trk" style="width:${W}px">${tr}</div></div>`;
+      body+=`<div class="row${ui.sel===t.id?' sel':''}${reminder?' start-confirmation-row':''}" data-id="${t.id}"><div class="lab"><span class="facade-work-number" title="Номер работы как в печати">${window.GPR_TASK_BATCH.number(t,t.num??facadeNumbers.get(t.id)??'',canWrite)}</span><div class="t"><div class="n" title="${esc(t.name)}">${esc(t.name)}${canWrite?`<button type="button" class="entry-add entry-add-row" data-entry-after="${esc(t.id)}" aria-label="Добавить работу после текущей" title="Добавить работу после этой">+</button>`:''}</div><div class="s">${esc(subtitle(t))}</div></div>${reminder?StartConfirmation.button(t,canWrite,esc):''}<span class="p ${pctClass(t)}">${canWrite?`<input class="percentin" type="number" min="0" max="100" step="0.1" data-id="${t.id}" value="${window.GPR_CUTS.displayProgress(m.pct*100)}" aria-label="Готовность, %">`:pc}</span>${facadeStatusCell(t)}${crit&&FL[t.id]<0?`<span class="fl" title="Отрицательный резерв: не успевает к сроку">${FL[t.id]}</span>`:''}<span class="cr planned-rate">${t.vol?(canWrite?`<input class="ratein${t.rateExp>0?' set':''}" type="number" step="any" min="0" data-id="${t.id}" value="${t.rateExp??''}" placeholder="" aria-label="Расчётная выработка" title="${rateFact(t)!=null?'По факту сейчас: '+nf(rateFact(t),1)+' '+esc(rateUnit(t))+'. ':''}Введите свою выработку, ${esc(rateUnit(t))}">`:(t.rateExp>0?nf(t.rateExp,1):'—')):''}</span><span class="cr fact-rate" title="Средний темп по дневным записям, от первой записи до выбранной даты. Ранее выполненный объём не включён.">${rateFact(t)!=null?nf(rateFact(t),1):'—'}<small class="rate-unit">${!t.ms&&t.vol?esc(rateUnit(t)):''}</small></span><span class="cn">${canWrite&&!t.stretch&&!t.ms&&!t.finishOnly?`<input class="durin" type="number" min="1" data-id="${t.id}" value="${t.dur??''}" aria-label="Длительность, дней" title="Длительность, календарных дней — измените и нажмите Enter">`:(r&&!t.finishOnly?(r.f-r.s+1):'—')}</span>${facadeDateCells(startOf(t,r),finishOf(t,r),m.bs,m.bf)}${ui.crit!=='off'?`<span class="critical-reserve ${crit?'is-critical':''}">${ui.crit==='stage'&&FL[t.id]!=null?FL[t.id]+' дн.':esc(Critical.reserveLabel(facadeCritical.reserve.get(t.id)))}</span>`:''}${window.GPR_WORKSPACE.quantity()?`<span class="quantity-facade">${nf(m.done,1)} / ${t.vol??'—'} ${esc(t.unit)}</span>`:''}</div><div class="trk" style="width:${W}px">${tr}</div></div>`;
       y+=RH;
     }
   }
@@ -596,6 +602,7 @@ function renderDrawer(){
     <div class="g2">
       <div class="f"><label>Длительность, календ. дней</label><input id="dDur" type="number" min="1" value="${t.dur||''}"${dis}${t.stretch?' title="Для растягиваемой работы — длительность по умолчанию, если окончание не задано связью"':''}></div>
       <div class="f"><label for="dCons">${t.preds?.length?'Начало не ранее':'Начало вручную'}</label><input id="dCons" type="date" value="${t.cons||''}"${dis}></div>
+      ${t.actualStart?`<div class="f"><label>Факт начала</label><span>${fmt(dn(t.actualStart.slice(0,10)))}</span></div>`:''}
     </div>
     ${t.finishOnly?`<div class="f"><label>Только дата завершения</label><input id="dFinishOnly" type="date" value="${esc(t.finishOnly)}"${dis}></div>`:''}
     <label class="chk"><input type="checkbox" id="dStretch"${t.stretch?' checked':''}${dis}><span>Растягивать по связям: начало задают связи ОН/НН, окончание — связи ОО/НО</span></label>
@@ -750,7 +757,7 @@ function bindDrawer(){
   if($('dDown')) $('dDown').onclick=()=>mv(1);
   if($('dDup')) $('dDup').onclick=()=>{
     if(dirty&&!confirm('Изменения не сохранены. Продолжить без сохранения?'))return;
-    const n=clone(tasks[draft.id]); n.id=db.collection('tasks').doc().id; n.num=nextNum(); n.name=n.name+' (копия)'; n.facts={}; n.open=0; n.closed=false; n.sys=''; n.order=(n.order||0)+0.5;
+    const n=clone(tasks[draft.id]); n.id=db.collection('tasks').doc().id; n.num=nextNum(); n.name=n.name+' (копия)'; n.facts={}; n.open=0; n.closed=false; delete n.startConfirmation; delete n.actualStart; n.sys=''; n.order=(n.order||0)+0.5;
     dirty=false; openDrawer(n.id,n);
   };
   if($('dDel')) $('dDel').onclick=async()=>{
@@ -1136,6 +1143,29 @@ client.auth.onAuthStateChange(event=>{
  setTimeout(()=>refreshAuth(),0);
 });
 window.addEventListener('beforeunload',event=>{if(dirty||store.writing){event.preventDefault();event.returnValue='';}});
+StartConfirmation.bind(gw,{
+ read:id=>{
+  const task=tasks[id],range=S[id];
+  if(canWrite&&task&&facadeStartReminder(task,range,StartConfirmation.today()))
+   return {id,name:task.name,start:isoOf(range.s)};
+ },
+ save:async ({id,start},action,value)=>{
+  await inlineEdits.flush();
+  if(!canWrite||store.writing||dirty)throw Error('Закройте карточку и дождитесь завершения сохранения.');
+  const task=tasks[id],range=S[id],day=StartConfirmation.today();
+  if(!task||!range||isoOf(range.s)!==start||!facadeStartReminder(task,range,day))throw Error('Работа изменена. Откройте уточнение заново.');
+  const next=clone(task);
+  StartConfirmation.apply(next,action,value,start,day);
+  if(action==='plan'){
+   next.cons=value;
+   const planned=cutSchedule({settings,tasks:Object.values(tasks).map(t=>t.id===id?next:t)})[id];
+   if(planned?.s!==dn(value))
+    throw Error('Связи или дата начала проекта допускают старт не ранее '+fmt(planned?.s)+'.');
+  }
+  if(!await saveTask(next,'Уточнение старта сохранено'))throw Error('Изменения не сохранены. Обновите график и повторите.');
+ }
+});
+$('startReminderOnly').onchange=render;
 window.GPR_EDITOR={rateUnit,resourceFactor,rateCalc,rateFact,durFromRate,compute,snapshot,openDrawer,getTasks:()=>tasks,getSchedule:()=>S,refresh:()=>loadSchedule(store.scheduleId)};
 refreshAuth();
 

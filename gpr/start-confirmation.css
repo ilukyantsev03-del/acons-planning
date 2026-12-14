@@ -1,0 +1,38 @@
+.start-reminder {
+  display:inline-flex; align-items:center; justify-content:center;
+  white-space:nowrap; flex:none; padding:2px 6px; border:1px solid #e4a948;
+  border-radius:4px; background:#ffdf9a; color:#5f3800; line-height:1.35;
+  font-size:11px; font-weight:600;
+}
+button.start-reminder {cursor:pointer}
+button.start-reminder:hover {background:#ffd17a}
+.start-confirmation-row {--start-tint:#fff4df; --start-border:#d79a31}
+[data-theme="dark"] .start-confirmation-row {--start-tint:#3d3224}
+.mock-table tbody tr.start-confirmation-row > td:not(.timeline),
+.row.start-confirmation-row > .lab {background:var(--start-tint)}
+.mock-table tr.start-confirmation-row .mock-name,
+.row.start-confirmation-row .lab {box-shadow:inset 3px 0 var(--start-border)}
+.start-confirmation-row .statusin {border-color:var(--start-border)}
+.mock-name .start-reminder {float:right;margin-left:6px}
+.lab .start-reminder {margin-inline:4px 6px}
+.start-confirmation-dialog {
+  box-sizing:border-box; width:min(400px,calc(100vw - 24px)); padding:20px;
+  color:var(--ink,CanvasText); background:var(--surface,Canvas);
+  border:1px solid var(--line,#bac5d0); border-radius:8px;
+  box-shadow:0 12px 40px #0004; font:inherit;
+}
+.start-confirmation-dialog::backdrop {background:#17253643}
+.start-confirmation-dialog h2 {margin:0 24px 8px 0;font-size:18px}
+.start-confirmation-summary {margin:0 0 12px;color:var(--muted,inherit);overflow-wrap:anywhere}
+.start-confirmation-close {position:absolute;top:10px;right:10px}
+.start-confirmation-actions {display:grid;gap:6px}
+.start-confirmation-actions button {text-align:left}
+.start-confirmation-fields {display:flex;align-items:end;gap:8px;margin-top:12px;flex-wrap:wrap}
+.start-confirmation-fields[hidden] {display:none}
+.start-confirmation-fields label {display:grid;gap:4px;flex:1}
+.start-confirmation-dialog button,.start-confirmation-dialog input {
+  font:inherit; padding:6px 9px; border:1px solid var(--line,#bac5d0);border-radius:4px;
+  color:inherit;background:var(--surface2,Canvas);
+}
+.start-confirmation-dialog button:hover {border-color:#d79a31}
+.start-confirmation-error {color:var(--bad,#b42424);margin:8px 0 0}
