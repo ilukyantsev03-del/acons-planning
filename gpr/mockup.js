@@ -37,7 +37,7 @@ const keepPlanDates=()=>isLifts()||!!live?.settings.keepPlanOnActual;
 const isLifts=()=>live?.settings.flavor==='lifts'||sid==='lifts-main';
 const workMinutes=days=>Math.max(0,days-(live?.settings.inclusiveDuration?1:0))*live.settings.minutesPerDay;
 const isExcel=()=>live?.settings.minutesPerDay===1440,isParking=()=>live?.settings.flavor==='parking'||sid==='parking-main';
-const isFinishing=()=>live?.settings?.flavor==='finishing'||sid==='finishing-main',progressLabel=t=>window.GPR_FINISHING.label(t,C.progress,nf);
+const isFinishing=()=>live?.settings?.flavor==='finishing'||sid==='finishing-main',progressLabel=t=>window.GPR_FINISHING.label(t,t.summary?C.progress:item=>window.GPR_CUTS.displayProgress(C.progress(item)),nf);
 const error=e=>{$('message').textContent=e.message||String(e);$('message').hidden=false;},clearError=()=>{$('message').hidden=true;},same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const response=async q=>{const r=await q;if(r.error)throw r.error;return r.data;};
 async function paginate(make){const rows=[];for(let off=0;;off+=500){const r=await response(make().range(off,off+499));rows.push(...r);if(r.length<500)return rows;}}
@@ -135,8 +135,29 @@ function statusCell(t){
  const date=W.asOf(),cuts=window.GPR_CUTS,status=cuts.taskStatus(t,date),editable=owner&&!historical;
  return `<td class="mock-status task-status-${status.kind}">${editable?`<select class="statusin" data-status="${esc(t.id)}" aria-label="Статус работы ${esc(t.name)}">${cuts.statusOptions(t,date)}</select>`:esc(status.label)}</td>`;
 }
-function percentCell(t){const hint=t.summary?`Средняя готовность по всем ${t.progressTotal||0} работам группы; пустой процент = 0. Фильтр периода и скрытие строк не меняют итог.`:'Готовность, %; пустое значение = 0';return `<td class="percent" title="${esc(hint)}">${owner&&!historical&&!t.summary?`<span class="percent-edit"><input type="number" min="0" max="100" step="0.1" data-percent="${esc(t.id)}" value="${Number(C.progress(t).toFixed(1))}" placeholder="0" aria-label="Готовность ${esc(t.name)}, %"><span>%</span></span>`:progressLabel(t)}</td>`;}
-async function saveCalendarFact(id,day,raw){await inlineEdits.flush();if(dirty)throw Error('Сначала сохраните карточку.');const next=C.copy(live),t=next.tasks.find(x=>x.id===id);if(!t||t.summary)throw Error('Работа не найдена');if(raw!==''&&(!Number.isFinite(+raw)||+raw<0))throw Error('Объём — число ≥ 0');if(!(t.vol>0))throw Error('Сначала задайте общий объём и единицу в карточке работы.');W.putFact(t,day,raw,today,Core.progress(t,today));t.progressKnown=true;t.percent=C.progress(t);if(day<=today&&t.actualFinish&&t.percent<100){if(!confirm('Факт меньше полного объёма. Снять фактическое окончание?')){render();return;}t.correctedActualFinish=t.actualFinish;t.actualFinish=null;}C.rollup(next);await commit(next,'Дневной факт сохранён');}
+function percentCell(t){const hint=t.summary?`Средняя готовность по всем ${t.progressTotal||0} работам группы; пустой процент = 0. Фильтр периода и скрытие строк не меняют итог.`:'Готовность, %; пустое значение = 0';return `<td class="percent" title="${esc(hint)}">${owner&&!historical&&!t.summary?`<span class="percent-edit"><input type="number" min="0" max="100" step="0.1" data-percent="${esc(t.id)}" value="${window.GPR_CUTS.displayProgress(C.progress(t))}" placeholder="0" aria-label="Готовность ${esc(t.name)}, %"><span>%</span></span>`:progressLabel(t)}</td>`;}
+async function saveCalendarFact(id,day,raw){
+ await inlineEdits.flush();
+ if(dirty)throw Error('Сначала сохраните карточку.');
+ const next=C.copy(live),t=next.tasks.find(x=>x.id===id);
+ if(!t||t.summary)throw Error('Работа не найдена');
+ if(raw!==''&&(!Number.isFinite(+raw)||+raw<0))throw Error('Объём — число ≥ 0');
+ if(!(t.vol>0))throw Error('Сначала задайте общий объём и единицу в карточке работы.');
+ W.putFact(t,day,raw,today,Core.progress(t,today));
+ if(t.progressMode!=='percent'&&t.status==='completed'){t.status='';t.closed=false;}
+ t.progressKnown=true;
+ t.percent=C.progress(t);
+ if(day<=today){
+  if(t.actualFinish&&t.percent<100){
+   if(!confirm('Факт меньше полного объёма. Снять фактическое окончание?')){render();return;}
+   t.correctedActualFinish=t.actualFinish;
+   t.actualFinish=null;
+  }
+  window.GPR_CUTS.syncTaskCompletion(t,t.percent);
+ }
+ C.rollup(next);
+ await commit(next,'Дневной факт сохранён');
+}
 function durationValue(t){if(t.dur==null&&!t.start)return null;return Math.ceil(t.summary?C.workBetween(t.start,t.finish,shown.settings.calendars[t.calendar||shown.settings.defaultCalendar])/shown.settings.minutesPerDay+(shown.settings.inclusiveDuration?1:0):t.dur);}
 function durationCell(t){return `<td class="duration">${owner&&!historical&&!t.summary&&!t.ms&&(!t.actualFinish||keepPlanDates())?`<input type="number" min="1" step="1" data-duration="${esc(t.id)}" value="${t.dur==null?'':Math.ceil(t.dur)}" aria-label="Длительность ${esc(t.name)}" title="${isExcel()?'Календарных дней Excel':'Рабочих дней MPP'}. Enter — сохранить">`:durationValue(t)==null?'—':nf(durationValue(t))}</td>`;}
 function shiftCell(t,b){const n=t.finish&&b?.finish?(C.time(C.date(t.finish))-C.time(C.date(b.finish)))/C.DAY:null;return `<td class="shift ${n>0?'bad':n<0?'good':'muted'}">${n===null?'—':signed(n,' дн.')}</td>`;}
@@ -224,7 +245,7 @@ const inlineEdits=new window.GPR_INLINE_EDITS($('workspace'),{
   const task=live?.tasks.find(t=>t.id===id);
   if(!task)return '';
   if(field==='status')return task.status||'';
-  return field==='percent'?Number(C.progress(task).toFixed(1)):task.dur==null?'':Math.ceil(task.dur);
+  return field==='percent'?window.GPR_CUTS.displayProgress(C.progress(task)):task.dur==null?'':Math.ceil(task.dur);
  },
  save:async ({id,field},value)=>{
   if(dirty)throw Error('Сначала сохраните карточку.');
@@ -233,8 +254,7 @@ const inlineEdits=new window.GPR_INLINE_EDITS($('workspace'),{
   const next=C.copy(live),task=next.tasks.find(t=>t.id===id),n=Number(value);
   if(!task||task.summary)throw Error('Работа не найдена.');
   if(field==='status'){
-   if(!window.GPR_CUTS.validStatus(value))throw Error('Выберите статус из списка.');
-   task.status=value;
+   window.GPR_CUTS.setTaskStatus(task,value,C.progress(task));
   }else if(field==='duration'){
    if(task.ms||task.actualFinish&&!keepPlanDates())throw Error('Длительность работы недоступна для правки.');
    if(!Number.isInteger(n)||n<=0)throw Error('Введите целое число дней от 1.');
@@ -250,7 +270,7 @@ const inlineEdits=new window.GPR_INLINE_EDITS($('workspace'),{
     if(!confirm('Снизить готовность и снять фактическое окончание? Объёмы по дням сохранятся.'))throw Error('Изменение отменено.');
     task.correctedActualFinish=task.actualFinish;task.actualFinish=null;
    }
-   task.percent=n;task.progressKnown=true;task.progressMode='percent';
+   window.GPR_CUTS.setManualProgress(task,n);
   }
   await commit(next,'Изменения в таблице сохранены',{inline:true});
  },
@@ -278,7 +298,8 @@ function editor(){const t=draft,drawer=$('drawer'),scroll=drawer.dataset.task===
  ${entryPosition(t,ro)}${isCombined()?window.GPR_COMBINED.fields(t,ro):''}${isParking()&&!t.summary?parkingFields(t,ro):isLifts()?field('Здание (по разделу)','entryBuilding',t.building,'text',ro||!t.summary):!isCombined()&&!isFinishing()&&!t.summary?field('Зона / расположение','entryZone',t.zone,'text',ro):''}${field('Подрядчик','taskContractor',t.contractor,'text',ro)}${isFinishing()?finishingFields(t,ro):!t.summary?`<label class="chk"><input type="checkbox" id="volumeProgress" ${t.progressMode==='volume'?'checked':''} ${ro?'disabled':''}> Считать готовность по объёму и дневному факту</label>`:''}
  ${!t.summary?`<div class="sect">Сроки и выполнение</div><div class="g2">${field('Начало (текущий план)','taskStart',C.date(t.start),'date',ro||!!t.actualStart&&!keepPlanDates())}${field(isExcel()?'Длительность, календарных дней':'Длительность, рабочих дней','taskDuration',t.dur==null?'':Math.ceil(t.dur),'number',ro||t.ms)}</div><p class="drawer-note">${isExcel()?'Календарь Excel: календарные дни, сутки = 24 часа; длительности показаны с округлением вверх до целых дней; исходные даты сохранены.':'Календарь MPP: 20 рабочих часов в дне, все дни недели рабочие; новогодние исключения учтены.'} ${keepPlanDates()?'Фактические даты учитываются отдельно и не заменяют план.':'Начавшаяся работа сохраняет фактическое начало.'} Даты исходника при открытии не пересчитываются.</p><div class="g2">${field('Факт начала','taskActualStart',t.actualStart?C.date(t.actualStart):'','date',ro)}${field('Факт окончания','taskActualFinish',t.actualFinish?C.date(t.actualFinish):'','date',ro)}</div>
  <div class="sect">Предшественники</div><div class="pred-dirty" id="predDirty" role="status">${predStatus}</div><p class="drawer-note">ОН — окончание → начало; НН — начало → начало; ОО — окончание → окончание; НО — начало → окончание. Лаг — ${isExcel()?'календарные дни Excel':'рабочие дни MPP'}, допускается отрицательный.</p><div id="predecessors">${(t.preds||[]).map((p,i)=>predRow(p,i,ro)).join('')}</div><p class="drawer-note" id="noPredecessors" role="status" ${t.preds?.length?'hidden':''}>Предшественников нет. Начало задаётся в поле «Начало (текущий план)».</p>${ro?'':'<button class="btn" id="addPred" type="button">+ Связь</button>'}
- <div class="g3">${field('Готовность, % (пусто = 0)','taskPercent',C.progress(t),'number',ro||t.vol>0&&t.progressMode!=='percent')}${field('Общий объём','taskVolume',t.vol,'number',ro)}${field('Единица объёма','taskUnit',t.unit,'text',ro)}</div>${field('Выполнено до дневного учёта','taskOpening',t.open||0,'number',ro)}
+ <div class="g2">${field('Готовность, % (пусто = 0)','taskPercent',C.progress(t),'number',ro||t.vol>0&&t.progressMode!=='percent')}<div class="f"><label for="taskStatus">Статус</label><select id="taskStatus" ${dis}>${window.GPR_CUTS.statusOptions(t,W.asOf())}</select></div></div>
+ <div class="g2">${field('Общий объём','taskVolume',t.vol,'number',ro)}${field('Единица объёма','taskUnit',t.unit,'text',ro)}</div>${field('Выполнено до дневного учёта','taskOpening',t.open||0,'number',ro)}
  <div class="sect">Ресурсы и выработка</div>${isParking()?'':field('Название ресурса','taskResourceName',t.resourceName,'text',ro)}<div class="g3">${field('Рабочих','taskPeople',t.people,'number',ro)}${field('Выработка на человека в день','taskRate',t.personRate,'number',ro)}${field('Нужный объём в день','taskDaily',t.dur>0&&t.vol?nf(t.vol/t.dur):'—','text',true)}</div>${ro?'':'<button class="btn" id="applyRate" type="button">Рассчитать длительность</button>'}
 
  <div class="sect">Факт по дням</div><p class="drawer-note">Запись содержит прирост объёма за день и численность. Повторная запись на ту же дату заменяет дневные значения. Сначала нажмите «Внести в карточку», затем сохраните карточку.</p><div class="facts">${Object.entries(t.facts||{}).sort().map(([d,v])=>`<table><tr><td>${fmt(d)}</td><td>${nf(v)} ${esc(t.unit)}</td><td>${t.peopleFacts?.[d]??'—'} чел.</td><td>${ro?'':`<button type="button" class="x" data-remove-fact="${esc(d)}">×</button>`}</td></tr></table>`).join('')||'<div class="note-ro" style="padding:10px">Дневной факт пока не внесён.</div>'}</div>${ro?'':`<div class="mock-factadd" style="margin-top:10px"><input id="factDate" type="date" value="${today}" aria-label="Дата факта"><input id="factQuantity" type="number" step="any" placeholder="Объём" aria-label="Дневной объём"><input id="factPeople" type="number" min="0" placeholder="Людей" aria-label="Людей за день"></div><button class="btn" id="putFact" type="button" style="margin-top:8px">Внести в карточку</button>`}`:''}
@@ -287,6 +308,36 @@ function editor(){const t=draft,drawer=$('drawer'),scroll=drawer.dataset.task===
  $('closeEditor').onclick=()=>closeEditor();if(ro)return;if(!exists)$('taskKind').onchange=()=>{const nextKind=$('taskKind').value;$('taskKind').value=draft.summary?'group':draft.ms?'milestone':'work';readEditor(true);draft.summary=nextKind==='group';draft.ms=nextKind==='milestone';if(draft.ms){draft.dur=0;draft.workMinutes=0;draft.finish=draft.start;}else if(!draft.summary&&draft.dur===0){draft.dur=1;draft.workMinutes=live.settings.minutesPerDay;draft.finish=C.addWork(draft.start,draft.workMinutes,live.settings.calendars[draft.calendar]);}dirty=true;editor();};
  $('drawer').querySelectorAll('input,select,textarea').forEach(el=>{if(el.id!=='entryGroupSearch'&&!el.closest('[data-pred]'))el.oninput=()=>{dirty=true;};});if($('entryGroupSearch'))$('entryGroupSearch').oninput=()=>E.filterOptions($('taskParent'),$('entryGroupSearch').value);$('taskParent').onchange=()=>{try{readEditor(true);inheritEntry(draft);draft.order=E.position(shown.tasks,draft);dirty=true;editor();}catch(e){error(e);}};if($('entryAddChild'))$('entryAddChild').onclick=()=>addTask(t.id);if($('task-category'))$('task-category').setAttribute('list','entryCategories');if($('taskBaseline'))$('taskBaseline').onclick=()=>fixTaskBaseline().catch(error);$('cancelTask').onclick=()=>closeEditor();$('saveTask').onclick=()=>saveEditor().catch(error);
  if(!t.summary){
+ const volumeProgress=$('volumeProgress'),ready=$('taskPercent'),status=$('taskStatus');
+ const syncStatus=()=>{
+  const percent=Number(ready.value);
+  if(!Number.isFinite(percent)||percent<0||percent>100)return;
+  const pending={status:status.value};
+  window.GPR_CUTS.syncTaskCompletion(pending,percent);
+  status.value=pending.status;
+ };
+ ready.oninput=()=>{dirty=true;syncStatus();};
+ status.onchange=()=>{
+  if(status.value==='completed'){
+   ready.value='100';
+   ready.disabled=false;
+   if(volumeProgress)volumeProgress.checked=false;
+  }else if(status.value&&Number(ready.value)===100){
+   status.value='completed';
+   error(Error('Сначала укажите готовность ниже 100%.'));
+   return;
+  }
+  dirty=true;
+ };
+ if(volumeProgress)volumeProgress.onchange=()=>{
+  const vol=Number($('taskVolume').value);
+  ready.disabled=volumeProgress.checked&&vol>0;
+  if(ready.disabled){
+   ready.value=window.GPR_CUTS.displayProgress(C.progress({...draft,vol,open:Number($('taskOpening').value),status:'',progressMode:'volume'}));
+   syncStatus();
+  }
+  dirty=true;
+ };
  const markPredDirty=()=>{
   dirty=true;
   const message='Есть несохранённые изменения';
@@ -322,7 +373,11 @@ function withDate(day,original){return day?day+'T'+(original?.split('T')[1]||'08
 function readEditor(changingParent=false){const t=draft,v=id=>$(id)?.value;t.name=v('taskName').trim();if(!t.name&&!changingParent)throw Error('Укажите название.');t.parent=v('taskParent')||null;t.contractor=v('taskContractor').trim();t.note=v('taskNote')||'';if(!live.tasks.some(x=>x.id===t.id)){t.summary=v('taskKind')==='group';t.ms=v('taskKind')==='milestone';}
  if(!t.summary){const oldDuration=t.dur,enteredDuration=v('taskDuration')===''&&allowsUnscheduled()?null:+v('taskDuration');if(!t.ms&&enteredDuration!==null&&!Number.isInteger(enteredDuration))throw Error('Длительность — целое число дней.');t.dur=t.ms?0:enteredDuration===Math.ceil(oldDuration)?oldDuration:enteredDuration;if(t.dur!==null&&(!Number.isFinite(t.dur)||t.dur<0||!t.ms&&t.dur===0))throw Error('Длительность работы должна быть больше нуля.');t.workMinutes=workMinutes(t.dur);
  const oldStart=t.start;t.actualStart=withDate(v('taskActualStart'),t.actualStart||t.start);t.actualFinish=withDate(v('taskActualFinish'),t.actualFinish||t.finish);t.start=(!keepPlanDates()&&t.actualStart)||withDate(v('taskStart'),t.start);if(!t.start&&!allowsUnscheduled())throw Error('Укажите начало.');if(allowsUnscheduled()&&!!t.start!==(t.dur!==null))throw Error('Задайте начало и длительность вместе либо оставьте оба поля пустыми.');if(t.actualFinish&&(!t.actualStart||C.time(t.actualFinish)<C.time(t.actualStart)))throw Error('Для фактического окончания укажите корректное фактическое начало.');if(t.start&&(t.start!==oldStart||t.dur!==oldDuration))t.finish=C.addWork(t.start,t.workMinutes,live.settings.calendars[t.calendar]);if(t.actualFinish&&!keepPlanDates())t.finish=t.actualFinish;if(!t.start)t.finish=null;
- t.percent=+v('taskPercent');{t.progressKnown=true;t.progressMode=$('volumeProgress')?.checked?'volume':'percent';for(const k of ['building','block','floor','category','room','roomName'])if($('task-'+k))t[k]=v('task-'+k).trim();}t.vol=v('taskVolume')===''?null:+v('taskVolume');t.unit=v('taskUnit').trim();t.open=+v('taskOpening')||0;if(v('taskResourceName')!==undefined)t.resourceName=v('taskResourceName').trim();t.people=v('taskPeople')===''?null:+v('taskPeople');t.personRate=v('taskRate')===''?null:+v('taskRate');if(t.vol!==null&&(!Number.isFinite(t.vol)||t.vol<0)||t.open<0||t.people!==null&&(!Number.isInteger(t.people)||t.people<0)||t.personRate!==null&&t.personRate<0)throw Error('Проверьте объём, выполненное, людей и выработку.');if(t.actualFinish&&!t.vol)t.percent=100;if(t.vol>0&&t.progressMode!=='percent'){t.percent=C.progress(t);t.progressKnown=true;}
+ t.status=v('taskStatus')||'';t.percent=+v('taskPercent');{t.progressKnown=true;t.progressMode=$('volumeProgress')?.checked?'volume':'percent';for(const k of ['building','block','floor','category','room','roomName'])if($('task-'+k))t[k]=v('task-'+k).trim();}t.vol=v('taskVolume')===''?null:+v('taskVolume');t.unit=v('taskUnit').trim();t.open=+v('taskOpening')||0;if(v('taskResourceName')!==undefined)t.resourceName=v('taskResourceName').trim();t.people=v('taskPeople')===''?null:+v('taskPeople');t.personRate=v('taskRate')===''?null:+v('taskRate');if(t.vol!==null&&(!Number.isFinite(t.vol)||t.vol<0)||t.open<0||t.people!==null&&(!Number.isInteger(t.people)||t.people<0)||t.personRate!==null&&t.personRate<0)throw Error('Проверьте объём, выполненное, людей и выработку.');if(t.actualFinish&&!t.vol)t.percent=100;
+ if(t.vol>0&&t.progressMode!=='percent')t.percent=C.progress({...t,status:''});
+ if(t.progressMode==='percent'&&Number.isFinite(t.percent)&&t.percent>=0&&t.percent<=100){
+  window.GPR_CUTS.setManualProgress(t,t.percent);
+ }else window.GPR_CUTS.syncTaskCompletion(t,t.percent);
  t.preds=Array.from(document.querySelectorAll('[data-pred]')).map(el=>({id:el.querySelector('.predId').value,type:el.querySelector('.predType').value,lag:+el.querySelector('.predLag').value}));if(!changingParent&&t.preds.some(p=>!p.id))throw Error('Выберите предшественника или удалите пустую связь.');if(new Set(t.preds.map(p=>p.id+'|'+p.type+'|'+p.lag)).size!==t.preds.length)throw Error('Одна и та же связь указана несколько раз.');}
  if(!changingParent){const parent=shown.tasks.find(x=>x.id===t.parent);if(!t.summary&&!live.tasks.some(x=>x.id===t.id&&x.parent===t.parent)&&shown.tasks.some(x=>x.summary&&!x.hidden)&&(!parent||!parent.parent&&shown.tasks.some(x=>x.summary&&x.parent===parent.id&&!x.hidden)))throw Error('Выберите раздел / расположение для работы.');for(const k of ['building','block','floor','category','room','roomName'])if($('task-'+k))t[k]=v('task-'+k).trim();if(isParking()&&!t.summary)readParkingFields(t);if($('entryZone'))t.zone=v('entryZone').trim();if($('entryBuilding'))t.building=v('entryBuilding').trim();if(isLifts()&&t.summary&&shown.tasks.find(x=>x.id===t.parent)?.parent==null)t.building=t.name;if($('entryBefore'))E.place(shown.tasks,t,v('entryBefore'));}if(isCombined())window.GPR_COMBINED.read(t,document,!changingParent);return t;}
 async function commit(next,label,{inline=false,recordUndo=true}={}){if(!owner||historical)throw Error('Доступ только на просмотр.');if(busy)throw Error('Дождитесь сохранения.');Core.rollup(next,today);C.validate(next);const oldTasks=new Map(live.tasks.map(t=>[t.id,t])),newTasks=new Map(next.tasks.map(t=>[t.id,t])),changes=[];for(const[id,t]of newTasks)if(!same(t,oldTasks.get(id)))changes.push({kind:'task',id,version:versions.get('task/'+id)||null,data:t});for(const[id]of oldTasks)if(!newTasks.has(id))changes.push({kind:'task',id,version:versions.get('task/'+id),op:'delete'});if(!changes.length)return;

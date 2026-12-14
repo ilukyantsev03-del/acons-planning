@@ -99,12 +99,43 @@ function rowSource(t){return t.after||t.before||t;}
 const STATUSES={not_started:['Не начато','pending'],in_progress:['В работе','running'],paused:['Приостановлено','paused'],completed:['Завершено','done']};
 function statusOptions(t,asOf){
  const auto=taskStatus({...t,status:''},asOf).label;
+ const selected=t.status&&root.GPR_REPORT.progressValue(t,asOf)>=100?'completed':t.status||'';
  const choices=[['','Авто · '+auto],...Object.entries(STATUSES).map(([v,[label]])=>[v,label])];
- if(t.status&&!validStatus(t.status))choices.push([t.status,t.status]);
- return choices.map(([value,label])=>`<option value="${esc(value)}" ${(t.status||'')===value?'selected':''}>${esc(label)}</option>`).join('');
+ if(selected&&!validStatus(selected))choices.push([selected,selected]);
+ return choices.map(([value,label])=>`<option value="${esc(value)}" ${selected===value?'selected':''}>${esc(label)}</option>`).join('');
 }
 function validStatus(value){return value===''||Object.hasOwn(STATUSES,value);}
-function taskStatus(t,asOf){if(t.summary)return {label:'',kind:''};if(t.removed)return {label:'Удалена',kind:'removed'};const s=rowSource(t),raw=typeof s.status==='string'?s.status.trim():'';if(raw){if(Object.hasOwn(STATUSES,raw))return {label:STATUSES[raw][0],kind:STATUSES[raw][1]};return {label:raw,kind:/приост|paused/i.test(raw)?'paused':/не нач|not_started/i.test(raw)?'pending':/заверш|оконч|completed/i.test(raw)?'done':/работе|начаты|in_progress/i.test(raw)?'running':'pending'};}const p=root.GPR_REPORT.progressValue(s,asOf);return s.actualFinish||s.closed||p>=100?{label:'Завершено',kind:'done'}:s.actualStart||p>0?{label:'В работе',kind:'running'}:{label:'Не начато',kind:'pending'};}
+function displayProgress(progress){return progress>=100?100:Math.min(99.9,Number(progress.toFixed(1)));}
+function syncTaskCompletion(task,progress){
+ task.closed=progress>=100;
+ if(progress>=100)task.status='completed';
+ else if(task.status==='completed')task.status='';
+}
+function setManualProgress(task,progress){
+ task.progressMode='percent';
+ task.manualPercent=task.percent=progress;
+ task.progressKnown=true;
+ delete task.factProgressOpening;
+ syncTaskCompletion(task,progress);
+}
+function setTaskStatus(task,value,progress){
+ if(!validStatus(value))throw Error('Выберите статус из списка.');
+ if(value==='completed'){setManualProgress(task,100);return;}
+ if(value&&progress>=100)throw Error('Сначала укажите готовность ниже 100%.');
+ task.status=value;
+}
+function taskStatus(t,asOf){
+ if(t.summary)return {label:'',kind:''};
+ if(t.removed)return {label:'Удалена',kind:'removed'};
+ const s=rowSource(t),p=root.GPR_REPORT.progressValue(s,asOf);
+ if(p>=100)return {label:'Завершено',kind:'done'};
+ const raw=typeof s.status==='string'?s.status.trim():'';
+ if(raw){
+  if(Object.hasOwn(STATUSES,raw))return {label:STATUSES[raw][0],kind:STATUSES[raw][1]};
+  return {label:raw,kind:/приост|paused/i.test(raw)?'paused':/не нач|not_started/i.test(raw)?'pending':/заверш|оконч|completed/i.test(raw)?'done':/работе|начаты|in_progress/i.test(raw)?'running':'pending'};
+ }
+ return s.actualFinish||s.closed?{label:'Завершено',kind:'done'}:s.actualStart||p>0?{label:'В работе',kind:'running'}:{label:'Не начато',kind:'pending'};
+}
 
 function sectionLabel(t,by=new Map){const s=rowSource(t);if(s.zone)return s.zone;const loc=[s.building,s.block&&(String(s.block).startsWith('Блок')?s.block:'Блок '+s.block),s.floor&&(String(s.floor).startsWith('Этаж')?s.floor:'Этаж '+s.floor)].filter(Boolean).join(' · ');if(loc)return loc;const path=[],seen=new Set;for(let p=by.get(t.parent);p&&!seen.has(p.id);p=by.get(p.parent)){seen.add(p.id);if(p.parent||path.length===0)path.unshift(p.name);}return path.join(' · ')||s.section||s.context||'—';}
 function changeText(t){return t.added?'Новая позиция':t.removed?'Удалена':t.change==null?'Нет данных':t.change===0?'Без изменений':(t.change>0?'Ухудшение ':'Улучшение ')+Math.abs(t.change)+' дн.';}
@@ -352,7 +383,7 @@ function repaginate(document,rows,o){const rootEl=document.getElementById('print
 }
 
 async function scheduleUrl(client,id){let mock=['mockup-block2','finishing-main','parking-main','lifts-main'].includes(id);if(id!=='facade-main'&&!mock){const r=await client.from('gpr_items').select('profile:data->>profile').eq('schedule_id',id).eq('kind','meta').eq('id','settings').single();if(r.error)throw r.error;mock=r.data.profile==='mockup';}return (mock?'mockup.html':'./')+'?v=20261123-progress5&schedule='+encodeURIComponent(id);}
-root.GPR_CUTS={setTaskComment,cutPrintScale,updateBaselineDates,SCREEN_COLUMNS,compactStructure,parkingStructure,printableRows,statusOptions,validStatus,applyFinishObservation,deviationClass,cutFontSize,printPlan,repaginate,DEFAULT_COLUMNS,cutColumns,taskStatus,sectionLabel,cutCell,START,Controller,comparison,adjusted,delta,validateDates,historyFloor,reportHtml,scheduleUrl};if(typeof module!=='undefined')module.exports=root.GPR_CUTS;
+root.GPR_CUTS={setTaskComment,cutPrintScale,updateBaselineDates,SCREEN_COLUMNS,compactStructure,parkingStructure,printableRows,statusOptions,validStatus,displayProgress,syncTaskCompletion,setManualProgress,setTaskStatus,applyFinishObservation,deviationClass,cutFontSize,printPlan,repaginate,DEFAULT_COLUMNS,cutColumns,taskStatus,sectionLabel,cutCell,START,Controller,comparison,adjusted,delta,validateDates,historyFloor,reportHtml,scheduleUrl};if(typeof module!=='undefined')module.exports=root.GPR_CUTS;
 })(typeof window!=='undefined'?window:globalThis);
 
 

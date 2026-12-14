@@ -76,6 +76,7 @@ function plan(rows,start,end,paper='A3',span,mode='gantt',targetPages=0,o={}){if
  const pages=[];for(let d=a;d<=b;d+=days*DAY)for(const chunk of chunks)pages.push({start:d,end:Math.min(b,d+(days-1)*DAY),rows:chunk});return markContinuations(pages);
 }
 function progressValue(t,asOf){
+ if(!t.summary&&t.status==='completed')return 100;
  if(t.progress!=null&&typeof t.progress!=='object'){const n=parseFloat(String(t.progress).replace(',','.'));if(Number.isFinite(n))return Math.max(0,Math.min(100,n));}
  if(t.progressKnown===false&&!(+t.vol>0&&t.progressMode!=='percent'))return 0;
  if(t.factProgressOpening&&asOf<t.factProgressOpening.from)return +t.factProgressOpening.percent||0;

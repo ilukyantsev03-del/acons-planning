@@ -54,15 +54,17 @@ class InlineEdits{
     const entry=[...this.entries.values()].find(e=>e.ready&&!e.error);
     if(!entry)break;
     this.current=entry;
+    let saved=false;
     try{
      await this.save(entry,entry.value);
+     saved=true;
      this.needsRender=true;
      if(this.entries.get(entry.key)===entry)this.entries.delete(entry.key);
     }catch(error){
      if(this.entries.get(entry.key)===entry)entry.error=error.message||'Не удалось сохранить';
     }finally{
      this.current=null;
-     this.paint();
+     this.paint(saved?entry:null);
     }
    }
   }).finally(()=>{this.running=null;this.refresh();});
@@ -89,12 +91,16 @@ class InlineEdits{
    input.removeAttribute('aria-invalid');
   }
  }
- paint(){
+ paint(saved){
   for(const input of this.host.querySelectorAll('input,select')){
    const field=this.identify(input);
    if(!field)continue;
    const entry=this.entries.get(this.key(field));
    if(entry&&input.value!==entry.value)input.value=entry.value;
+   if(!entry&&field.id===saved?.id&&
+      (field.field==='percent'&&saved.field==='status'||field.field==='status'&&saved.field==='percent')){
+    input.value=this.read(field)??'';
+   }
    this.show(input,entry);
   }
  }

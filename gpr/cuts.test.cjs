@@ -66,3 +66,37 @@ test('Historical adjustments are not applied by the controller without owner acc
  input.o.canSeeAdjustments=()=>true;
  assert.equal(input.useAdjustments(),true);
 });
+
+test('Readiness 100 and completed status update both fields without altering recorded facts',()=>{
+ const core=require('./mockup-core');
+ for(const change of [
+  task=>C.setManualProgress(task,100),
+  task=>C.setTaskStatus(task,'completed',35)
+ ]){
+  const task={status:'in_progress',vol:20,open:2,facts:{'2026-11-18':5},
+   actualStart:'2026-11-17',progressMode:'volume',percent:35};
+  change(task);
+  assert.equal(task.status,'completed');
+  assert.equal(task.progressMode,'percent');
+  assert.equal(task.manualPercent,100);
+  assert.equal(core.progress(task,'2026-11-20'),100);
+  assert.equal(R.progressValue(task,'2026-11-20'),100);
+  assert.deepEqual([task.actualStart,task.actualFinish,task.open,task.facts],['2026-11-17',undefined,2,{'2026-11-18':5}]);
+  C.setManualProgress(task,65);
+  assert.equal(task.status,'');
+  assert.equal(C.taskStatus(task).kind,'running');
+  assert.equal(core.progress(task),65);
+ }
+});
+
+test('Saved discrepancies display completion consistently across current and future schedules',()=>{
+ const core=require('./mockup-core');
+ const legacy={status:'completed',progressMode:'volume',vol:10,facts:{}};
+ assert.equal(R.progressValue(legacy),100);
+ assert.equal(core.progress(legacy),100);
+ const stale={status:'in_progress',progressMode:'percent',percent:100};
+ assert.equal(C.taskStatus(stale).kind,'done');
+ assert.match(C.statusOptions(stale),/value="completed" selected/);
+ assert.equal(C.displayProgress(99.99),99.9);
+ assert.equal(C.displayProgress(100),100);
+});
