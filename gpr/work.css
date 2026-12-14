@@ -37,12 +37,14 @@
 .row.grp.stage-group{height:auto;min-height:44px}
 .compact-rows .row.grp.stage-group{height:auto;min-height:34px}
 .row.grp.stage-group .lab{height:auto}
-.row.grp.stage-group .n{font-size:14px;line-height:1.25;flex-wrap:wrap;row-gap:2px}
-.compact-rows .row.grp.stage-group .n{font-size:13px}
-.row.grp.stage-group .entry-group-label{
-  flex:1 1 min(100%, 11rem);white-space:normal;overflow-wrap:anywhere;text-wrap:pretty;
+.facade-stage-heading{
+  display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;
+  font-size:14px;line-height:1.25;font-weight:700;
 }
-.row.grp.stage-group .cnt{max-width:31%}
+.compact-rows .facade-stage-heading{font-size:13px}
+.facade-stage-title{flex:1 1 auto;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.facade-stage-tools{display:flex;align-items:center;gap:6px;max-width:100%;min-width:0}
+.facade-stage-tools .cnt{white-space:nowrap;margin-block:0}
 @media (max-width:760px){
   .hide-planned-rate .lab .planned-rate,.hide-planned-rate .chead .planned-rate,
   .hide-actual-rate .lab .fact-rate,.hide-actual-rate .chead .fact-rate{display:none!important}

@@ -326,7 +326,14 @@ function render(){
     if(g.label!==null){
       const closed=!onlyReminders&&ui.collapsed.has(g.key);
       const done=g.items.filter(t=>t._m.complete).length,b=facadePrintBase(g.items);
-      body+=`<div class="row grp${ui.group==='stage'?' stage-group':''}${closed?' closed':''}" data-g="${esc(g.key)}"><div class="lab"><span class="facade-work-number"></span><span class="caret">▾</span><div class="t"><div class="n" title="${esc(g.label)}${g.note?'\nПримечание: '+esc(g.note):''}"><span class="entry-group-label">${esc(g.label)}</span> ${canWrite?`<button type="button" class="entry-add entry-add-group" data-entry-facade="${esc(g.key)}" data-entry-kind="${esc(ui.group)}" aria-label="Добавить работу в раздел">+ Работа</button>`:''}<span class="cnt">${g.items.length} работ, выполнено ${done}${g.note?', есть примечание':''}</span></div></div><span class="p" title="Средняя готовность работ группы">${nf(g.percent,1)}%</span><span class="task-status"></span><span class="cr planned-rate"></span><span class="cr fact-rate"></span><span class="cn">${g.s!=null?g.f-g.s+1:''}</span>${facadeDateCells(g.s,g.f,dateNumber(b.baseStart),dateNumber(b.baseFinish))}${ui.crit!=='off'?'<span class="critical-reserve"></span>':''}${window.GPR_WORKSPACE.quantity()?'<span class="quantity-facade"></span>':''}</div><div class="trk" style="width:${W}px">${g.s!=null?`<div class="gbar" style="left:${X(g.s)}px;width:${(g.f-g.s+1)*px}px"></div>`:''}</div></div>`;
+      const stageGroup=ui.group==='stage';
+      const title=esc(g.label), tooltip=title+(g.note?'\nПримечание: '+esc(g.note):'');
+      const add=canWrite?`<button type="button" class="entry-add entry-add-group" data-entry-facade="${esc(g.key)}" data-entry-kind="${esc(ui.group)}" aria-label="Добавить работу в раздел">+ Работа</button>`:'';
+      const stats=`<span class="cnt">${g.items.length} работ, выполнено ${done}${g.note?', есть примечание':''}</span>`;
+      const heading=stageGroup
+        ?`<div class="facade-stage-heading" title="${tooltip}"><span class="facade-stage-title">${title}</span><span class="facade-stage-tools">${add}${stats}</span></div>`
+        :`<div class="n" title="${tooltip}"><span class="entry-group-label">${title}</span> ${add}${stats}</div>`;
+      body+=`<div class="row grp${stageGroup?' stage-group':''}${closed?' closed':''}" data-g="${esc(g.key)}"><div class="lab"><span class="facade-work-number"></span><span class="caret">▾</span><div class="t">${heading}</div><span class="p" title="Средняя готовность работ группы">${nf(g.percent,1)}%</span><span class="task-status"></span><span class="cr planned-rate"></span><span class="cr fact-rate"></span><span class="cn">${g.s!=null?g.f-g.s+1:''}</span>${facadeDateCells(g.s,g.f,dateNumber(b.baseStart),dateNumber(b.baseFinish))}${ui.crit!=='off'?'<span class="critical-reserve"></span>':''}${window.GPR_WORKSPACE.quantity()?'<span class="quantity-facade"></span>':''}</div><div class="trk" style="width:${W}px">${g.s!=null?`<div class="gbar" style="left:${X(g.s)}px;width:${(g.f-g.s+1)*px}px"></div>`:''}</div></div>`;
       if(closed) continue;
     }
     for(const t of g.items){
