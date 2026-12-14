@@ -456,6 +456,10 @@
 #printRoot .report-page[data-start] .report-table tbody .report-group-primary>td.report-grid {
  background:#e1e6eb!important;
 }
+#printRoot .report-page[data-start] .report-table tbody .report-group-primary>.report-name>b {
+ color:inherit;
+ font-weight:700;
+}
 #printRoot .report-page[data-start] .report-table tbody .report-group-primary .report-dates span {
  color:inherit;
 }
