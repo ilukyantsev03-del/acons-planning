@@ -1029,7 +1029,7 @@ function useData(sd){
   settings=Object.assign({projectStart:'2026-11-01',title:'График работ'},sd.settings||{});
   baseline=sd.baseline||{items:{}};loaded.tasks=loaded.stages=true;$('deadline').value=settings.deadline||'';
 }
-const client=window.supabase.createClient(window.GPR_CONFIG.url,window.GPR_CONFIG.publishableKey,{auth:{storageKey:'gpr-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const client=window.supabase.createClient(window.GPR_CONFIG.url,window.GPR_CONFIG.publishableKey,{global:{fetch:window.GPR_SAVE_NOTICE.watchFetch(window.GPR_CONFIG.url)},auth:{storageKey:'gpr-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const store=new window.GPR_DATA.Store(client);
 let scheduleList=[],session=null,loadingSchedule=false,refreshingAuth=false;
 function facadeCutRows(data,onlyVisible=false,complete=false){

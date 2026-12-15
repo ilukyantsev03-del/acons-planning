@@ -3,7 +3,7 @@
 const ScheduleTools=window.GPR_SCHEDULE_TOOLS,E=window.GPR_TASK_ENTRY,W=window.GPR_WORKSPACE,Core=window.GPR_MOCKUP_CORE,C={...Core,progress:(t,day=W.asOf())=>Core.progress(t,day),rollup:(d,day=W.asOf())=>Core.rollup(d,day),progressStats:(ts,day=W.asOf())=>Core.progressStats(ts,day)},$=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=s=>s?C.date(s).slice(8,10)+'.'+C.date(s).slice(5,7)+'.'+C.date(s).slice(2,4):'—',nf=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:1}),signed=(n,unit='')=>(n>0?'+':'')+nf(n)+unit;
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-const client=window.supabase.createClient(window.GPR_CONFIG.url,window.GPR_CONFIG.publishableKey,{auth:{storageKey:'gpr-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const client=window.supabase.createClient(window.GPR_CONFIG.url,window.GPR_CONFIG.publishableKey,{global:{fetch:window.GPR_SAVE_NOTICE.watchFetch(window.GPR_CONFIG.url)},auth:{storageKey:'gpr-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const sid=new URL(location.href).searchParams.get('schedule')||'mockup-block2';
 const Critical=window.GPR_CRITICAL_PATH;
 const criticalToolbar=Critical.mount($('criticalToolbar'),()=>render(),{openTask:id=>openEditor(id)});
