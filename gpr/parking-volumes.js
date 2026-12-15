@@ -374,12 +374,14 @@ function print(ctx,settings=dailyPrintSettings,titleDraft={}){
   <button type="button" class="btn" id="paPrintClose">Закрыть</button></div>`+chunks.map((body,i)=>`<section class="report-page parking-report${single?' pa-single-sheet':''}${summary?'':' pa-daily-sheet'}"
    data-paper="${layout.paper}" style="width:${layout.width}mm">
    <header><h1>${esc(titleDraft.title||initialTitle)}</h1><div data-report-period>Состояние на ${fmt(ctx.asOf)}</div></header>
-   ${body}<footer><span>Воскресенье — выходной. Расчёт по текущим срокам и заполненным объёмам.</span><span>Лист ${i+1} из ${chunks.length}</span></footer>
+   ${body}${root.GPR_REPORT.pageFooter(`Воскресенье — выходной. Расчёт по текущим срокам и заполненным объёмам.`,i+1,chunks.length)}
   </section>`).join('');
  let style=doc.getElementById('printPageStyle');
  if(!style){style=doc.createElement('style');style.id='printPageStyle';doc.head.append(style);}
  style.textContent=`@page{size:${layout.paper} ${layout.orientation};margin:10mm}
   @media print{body.report-preview>#printRoot:has(>.parking-report),body>#printRoot>.parking-report{width:${layout.width}mm!important}}`;
+ rootEl.dataset.paper=layout.paper;
+ rootEl.dataset.orientation=layout.orientation;
  rootEl.dataset.links=rootEl.dataset.fit=rootEl.dataset.fillHeight='0';
  rootEl.style.setProperty('--print-title-size',(titleDraft.size||14)+'pt');
  doc.body.classList.add('report-preview');

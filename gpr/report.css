@@ -500,36 +500,43 @@
 .report-page .report-table td.report-dependency,
 .report-page .report-table td.report-shift{white-space:normal;overflow-wrap:anywhere}
 
-/* Keep the footer dimensions stable when the logo is toggled. */
-.report-page>footer.report-footer-branded{
+/* Anchor the logo and number to the printable page on short final sheets. */
+#printRoot .report-page:has(>.report-page-footer){
+ --report-printable-height:277mm;
  --report-footer-logo-width:27mm;
  --report-footer-logo-height:7.4mm;
- --report-footer-gap:3mm;
- display:grid;
- grid-template-columns:var(--report-footer-logo-width) minmax(0,1fr) max-content;
- align-items:center;
- column-gap:var(--report-footer-gap);
- margin-top:.75mm;
- min-height:calc(var(--report-footer-logo-height) + .4mm);
- padding-top:0;
+ display:flex;
+ flex-direction:column;
+ min-height:calc(var(--report-printable-height) - 1.25mm)!important;
 }
-.report-page[data-paper=A4]>footer.report-footer-branded{
+#printRoot .report-page[data-paper=A4]:has(>.report-page-footer){
+ --report-printable-height:190mm;
  --report-footer-logo-width:22mm;
  --report-footer-logo-height:6mm;
 }
-/* Use the inner bottom padding for the footer on dense portrait A4 charts. */
-#printRoot[data-orientation=portrait] .report-mockup[data-paper=A4]:has(>footer.report-footer-branded){padding-bottom:1mm!important}
-#printRoot[data-orientation=portrait] .report-mockup[data-paper=A4]>footer.report-footer-branded{margin-top:0}
-.report-footer-branded>span:first-child{grid-area:1/2;overflow-wrap:anywhere}
-.report-footer-branded:not(:has(>.report-logo))>span:first-child{
- position:relative;
- inset-inline-start:calc(-1 * (var(--report-footer-logo-width) + var(--report-footer-gap)));
+#printRoot[data-orientation=portrait] .report-page:has(>.report-page-footer){--report-printable-height:400mm}
+#printRoot[data-orientation=portrait] .report-page[data-paper=A4]:has(>.report-page-footer){--report-printable-height:277mm}
+.report-page>.report-legend{
+ padding-top:1.75mm;
+ color:#526175;
+ font-size:7.5pt;
+ overflow-wrap:anywhere;
 }
-.report-footer-branded>span:last-of-type{grid-area:1/3;text-align:right}
-.report-footer-branded>.report-logo{
- grid-area:1/1;
+.report-mockup>.report-legend,.parking-report>.report-legend{font-size:6.5pt}
+.report-page>.report-page-footer{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ min-height:var(--report-footer-logo-height);
+ margin-top:auto;
+ padding-top:0;
+ border:0;
+}
+.report-page-footer>span{margin-inline-start:auto;text-align:right}
+.report-page-footer>.report-logo{
+ order:-1;
  display:block;
- width:100%;
+ width:var(--report-footer-logo-width);
  height:var(--report-footer-logo-height);
  object-fit:contain;
  object-position:left center;
