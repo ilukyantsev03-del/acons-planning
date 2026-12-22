@@ -60,7 +60,7 @@ async function load({duringSave=false}={}){if(busy&&!duringSave)return;if(dirty&
  }
  const auth=await client.auth.getSession();if(auth.error)throw auth.error;session=auth.data.session;owner=(await response(client.rpc('gpr_role',{p_schedule:sid})))==='owner';
  await Promise.all([listSchedules(),loadBaselines()]);$('title').textContent=data.settings.title;
- document.title=data.settings.title+' · ГПР';document.body.classList.toggle('mockup-profile',sid==='mockup-block2');document.body.classList.toggle('parking-profile',isParking());document.body.classList.toggle('lifts-profile',isLifts());document.body.classList.remove('private-locked');setupFlavor();$('views').querySelector('[data-view="compare"]').textContent='Срез / динамика';await selectStates();cuts.invalidate();setAccess();}
+ document.title=data.settings.title+' · ГПР';document.body.classList.toggle('mockup-profile',sid==='mockup-block2');document.body.classList.toggle('parking-profile',isParking());document.body.classList.toggle('lifts-profile',isLifts());document.body.classList.remove('private-locked');setupFlavor();$('views').querySelector('[data-view="compare"]').textContent='Срез / динамика';await selectStates();cuts.invalidate();setAccess();await shareView.ready();}
 let finishingSetup=false;
 let combinedSetup=false;
 function setupFlavor(){
@@ -492,7 +492,7 @@ async function saveCutComment(id,value){
  window.GPR_CUTS.setTaskComment(task,value);
  await commit(next,'Комментарий сохранён',{inline:true});
 }
-const cuts=new window.GPR_CUTS.Controller({client,id:()=>sid,normalize:d=>mockCutRows(d),isParking,updateFilters:refreshWorkOptions,visible:d=>mockCutRows(d,true),printPeriod:()=>{const p=$('periodOnly').checked&&calendarPeriod();return p&&p.a+'/'+p.b;},metricRows:d=>mockCutRows(d,true,true),canEdit:()=>owner&&!busy,canSeeAdjustments:()=>owner,saveComment:saveCutComment,archiveTasks:id=>taskBatch.archive(id),onBaselineChanged:record=>record.id===$('baselineSelect').value?selectBase():undefined,openTask:id=>openEditor(id),host:$('workspace'),mount:$('views').parentElement,title:()=>W.title(live?.settings.title||'График работ'),baseId:async()=>{await loadBaselines();return $('baselineSelect').value;},blocked:()=>{if(dirty){error(Error('Сначала сохраните или закройте карточку.'));return true;}return false;}});
+const cuts=new window.GPR_CUTS.Controller({client,id:()=>sid,normalize:d=>mockCutRows(d),isParking,updateFilters:rows=>refreshWorkOptions(rows.length?rows:undefined),visible:d=>mockCutRows(d,true),printPeriod:()=>{const p=$('periodOnly').checked&&calendarPeriod();return p&&p.a+'/'+p.b;},metricRows:d=>mockCutRows(d,true,true),canEdit:()=>owner&&!busy,canSeeAdjustments:()=>owner,saveComment:saveCutComment,archiveTasks:id=>taskBatch.archive(id),onBaselineChanged:record=>record.id===$('baselineSelect').value?selectBase():undefined,openTask:id=>openEditor(id),host:$('workspace'),mount:$('views').parentElement,title:()=>W.title(live?.settings.title||'График работ'),baseId:async()=>{await loadBaselines();return $('baselineSelect').value;},blocked:()=>{if(dirty){error(Error('Сначала сохраните или закройте карточку.'));return true;}return false;}});
 const taskBatch=window.GPR_TASK_BATCH.mount({
  client,id:()=>sid,host:$('workspace'),mount:$('calendarControlRow'),
  search:()=>$('search').value,
@@ -603,6 +603,22 @@ StartConfirmation.bind($('workspace'),{
 $('startReminderOnly').onchange=render;
 // DOM-backed diagnostic hooks for local integration tests, never used for production data loading.
 window.GPR_MOCKUP={load,printTable,getData:()=>C.copy(live),getShown:()=>shown&&C.copy(shown),getPrior:()=>prior&&C.copy(prior),openEditor,render};
+const shareView=window.GPR_SHARE_VIEW.mount({
+ host:document.querySelector('.mock-top'),tabs:$('views'),cuts,workspace:$('workspace'),
+ schedule:()=>sid,title:()=>$('title').textContent,render,
+ extra:()=>({zoom,closed:[...collapsed],parking:view==='parkingVolumes'?window.GPR_PARKING_VOLUMES.shareState():undefined}),
+ applyExtra(data={}){
+  if(['day','week','month'].includes(data?.zoom))zoom=data.zoom;
+  $('zooms').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.zoom===zoom));
+  if(Array.isArray(data?.closed)){collapsed.clear();for(const id of data.closed)if(typeof id==='string')collapsed.add(id);}
+  if(isParking())window.GPR_PARKING_VOLUMES.restoreShareState(data?.parking);
+ },
+ async activate(tab){
+  const button=[...$('views').querySelectorAll('button')].find(b=>!b.hidden&&b.dataset.view===tab);
+  if(button&&!button.classList.contains('on'))await button.onclick();
+  else render();
+ }
+});
 if(isPrivate()){document.body.classList.add('private-locked');$('authForm').querySelector('p').textContent='График закрыт на время интеграции и тестирования. Вход доступен владельцу.';$('title').textContent=privateTitles[sid];document.title=privateTitles[sid]+' · ГПР';}
 try{await load();}catch(e){error(e);$('accessStatus').textContent=isPrivate()||sid.startsWith('gpr-')&&!session?'Закрытый график · требуется вход':'Не удалось подключиться';if(isPrivate())$('workspace').innerHTML='<div class="m-empty">График доступен владельцу после входа. Используйте кнопку «Войти для редактирования».</div>';}
 })();

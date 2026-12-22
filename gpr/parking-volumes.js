@@ -430,5 +430,18 @@ function print(ctx,settings=dailyPrintSettings,titleDraft={}){
  printButton.onclick=()=>root.GPR_REPORT.printWithLogo(doc);
  doc.getElementById('paPrintClose').onclick=()=>root.GPR_REPORT.close(doc);
 }
-root.GPR_PARKING_VOLUMES={state,classify,volume,workingDays,distributed,completed,allocation,monthsBetween,interval,analyze,dailyData,dailyGroups,render,openPrint,print};if(typeof module!=='undefined')module.exports=root.GPR_PARKING_VOLUMES;
+function shareState(){
+ const {panel,day,span,remaining,kinds,singleDay,singleDayFilter,foundationRate,aboveRate}=state;
+ return {panel,day,span,remaining,kinds,singleDay,singleDayFilter,foundationRate,aboveRate};
+}
+function restoreShareState(saved){
+ if(!saved||typeof saved!=='object')return;
+ if(['summary','daily'].includes(saved.panel))state.panel=saved.panel;
+ if(dailySpans.includes(saved.span))state.span=saved.span;
+ for(const key of ['day','singleDay'])if(typeof saved[key]==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(saved[key])&&Number.isFinite(time(saved[key])))state[key]=saved[key];
+ for(const key of ['remaining','singleDayFilter'])if(typeof saved[key]==='boolean')state[key]=saved[key];
+ for(const key of ['foundationRate','aboveRate'])if(Number.isFinite(saved[key])&&saved[key]>0)state[key]=saved[key];
+ if(Array.isArray(saved.kinds))state.kinds=saved.kinds.filter(key=>typeof key==='string'&&Object.hasOwn(names,key));
+}
+root.GPR_PARKING_VOLUMES={state,shareState,restoreShareState,classify,volume,workingDays,distributed,completed,allocation,monthsBetween,interval,analyze,dailyData,dailyGroups,render,openPrint,print};if(typeof module!=='undefined')module.exports=root.GPR_PARKING_VOLUMES;
 })(typeof window!=='undefined'?window:globalThis);

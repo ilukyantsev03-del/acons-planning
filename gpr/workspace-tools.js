@@ -117,6 +117,18 @@ function refreshFilters(tasks,{specs=[],selects=[],showNames=true,showContractor
  dimensionFilters(filteredSpecs);
  options(base,{showNames,showContractors,candidates});
 }
+function filterSnapshot(){
+ return {values:Object.fromEntries(Object.entries(state).filter(([,values])=>values.size).map(([key,values])=>[key,[...values]])),order:[...filterOrder]};
+}
+function restoreFilters(saved){
+ if(!saved||!saved.values||typeof saved.values!=='object')return;
+ clearFilters();
+ const valid=key=>/^(names|contractors|buildings|liftGroups|fin-[a-z]+|combined-[a-z]+)$/.test(key);
+ for(const [key,values] of Object.entries(saved.values)){
+  if(valid(key)&&Array.isArray(values))state[key]=new Set(values.filter(value=>typeof value==='string'&&value.length<=500).slice(0,400));
+ }
+ if(Array.isArray(saved.order))for(const key of saved.order)if(typeof key==='string'&&(valid(key)||/^(fStage|fCat|fType|fCon|groupFilter)$/.test(key)))filterChanged(key);
+}
 function selection(key){return [...(state[key]||[])];}
 function accepts(t){return(!state.names.size||state.names.has(t.name))&&(!state.contractors.size||state.contractors.has(t.contractor||''))&&[...dimensions.values()].every(spec=>!state[spec.key].size||state[spec.key].has(String(spec.valueOf(t)??'')));}
 function quantity(){return!!document.getElementById('quantityColumns')?.checked;}
@@ -137,7 +149,7 @@ function quantityCell(t){return quantity()?`<td class="quantity">${t.summary?'':
 function title(fallback){const parts=[];for(const spec of dimensions.values()){const selected=spec.items.filter(item=>state[spec.key].has(String(item.value)));if(selected.length)parts.push(selected.map(item=>item.title||item.label).join(', '));}for(const id of ['fin-building','fin-block','fin-floor','fin-type','groupFilter','fStage','fType']){const el=document.getElementById(id);if(el?.value){const text=el.selectedOptions[0].textContent;parts.push(id==='fin-block'&&/^\d+$/.test(text)?'Блок '+text:id==='fin-floor'?text==='-1'?'Подвал':'Этаж '+text:text);}}if(state.names.size){const names=[...state.names].join(', ');parts.push(state.names.size>3||state.names.size>1&&names.length>80?'Видов работ: '+state.names.size:names);}if(state.contractors.size)parts.push([...state.contractors].map(x=>x||'Без подрядчика').join(', '));return ([...new Set(parts)].join(' · ')||fallback).replace(/(^| · )ГК(?= · |$)/g,'$1Главный корпус');}
 let metricHistory={},metricSequence=0,metricKey='',metricPaint=()=>{};
 function renderMetrics(rows,o={}){
- const R=root.GPR_REPORT;if(!R)return;let box=document.getElementById('selectionMetrics');if(!box){box=document.createElement('details');box.id='selectionMetrics';box.className='selection-metrics';box.innerHTML='<summary aria-label="Показатели выбранных работ"></summary><div class="metric-period"><label>Сравнить с <input type="date" aria-label="Дата сравнения готовности"></label><span>Вес — длительность базовой работы; пустые проценты = 0. Вехи и сводные строки исключены.</span></div>';(o.host||document.querySelector('.mock-top,.top')).append(box);box.querySelector('input').onchange=()=>{metricKey='';redraw();};}
+ const R=root.GPR_REPORT;if(!R)return;let box=document.getElementById('selectionMetrics');if(!box){box=document.createElement('details');box.id='selectionMetrics';box.className='selection-metrics';box.innerHTML='<summary aria-label="Показатели выбранных работ"></summary><div class="metric-period"><label>Сравнить с <input type="date" aria-label="Дата сравнения готовности"></label><span>Вес — длительность базовой работы; пустые проценты = 0. Вехи и сводные строки исключены.</span></div>';(o.host||document.querySelector('.view-filter-content')||document.querySelector('.mock-top,.top')).append(box);box.querySelector('input').onchange=()=>{metricKey='';redraw();};}
  const current=o.asOf||asOf(),floor=o.historyStart||'2026-11-17',input=box.querySelector('input'),prior=new Date(Math.max(Date.parse(floor),Date.parse(current)-7*DAY)).toISOString().slice(0,10);input.min=floor;input.max=current;input.disabled=!!o.previous;if(o.previousDay)input.value=o.previousDay;if(!o.previousDay&&(!input.value||input.value<floor||input.value>current))input.value=prior;
  const previousDay=input.value,key=(o.id||'')+'/'+previousDay,seq=++metricSequence;
  const paint=()=>{const m=R.metrics(rows,{asOf:current,previousDay,previous:metricHistory.key===key&&metricHistory.available?metricHistory.tasks:undefined});box.querySelector('summary').innerHTML=R.metricsHtml(m,'selection-metric-values');};metricPaint=paint;paint();
@@ -201,11 +213,11 @@ function compactControls(host){
   for(const id of ids){const el=document.getElementById(id);if(el?.value)n++;}
   for(const id of ['hideDone','includeOverdue','periodOnly','facadePeriodOnly'])if(document.getElementById(id)?.checked)n++;
   document.getElementById('moreControlsCaption').textContent='Дополнительно'+(n?' · активных фильтров: '+n:'');
-  const fin=document.getElementById('finishingFilters');if(fin&&fin.parentElement!==host){host.insertBefore(fin,main);}
+  const fin=document.getElementById('finishingFilters');if(fin&&fin.parentElement!==main.parentElement){main.before(fin);}
  };
  host.addEventListener('change',()=>requestAnimationFrame(refresh));host.addEventListener('input',()=>requestAnimationFrame(refresh));
- host.addEventListener('click',e=>{if(e.target.closest('[data-view]')?.dataset.view!=='gantt'&&e.target.closest('[data-view]'))more.open=true;requestAnimationFrame(refresh);});
- new MutationObserver(()=>{const fin=document.getElementById('finishingFilters');if(fin&&fin.parentElement!==host){host.insertBefore(fin,main);}}).observe(host,{childList:true,subtree:true});
+ host.addEventListener('click',e=>{requestAnimationFrame(refresh);});
+ new MutationObserver(()=>{const fin=document.getElementById('finishingFilters');if(fin&&fin.parentElement!==main.parentElement){main.before(fin);}}).observe(host,{childList:true,subtree:true});
  refresh();
 }
 const factSpans=[1,14,28,35,40,45];
@@ -318,7 +330,7 @@ function calendar(host,tasks,start,end,editable,save){
   };
  }
 }
-root.GPR_WORKSPACE={renderMetrics,printMetricHistory,mount,options,dimensionFilters,refreshFilters,filterChanged,clearFilters,selection,accepts,active,quantity,facts,asOf,done,putFact,quantityCell,showContractor,contractorValue,title,printControls,configurePrint,printOptions,pageEstimate,calendar,esc};
+root.GPR_WORKSPACE={renderMetrics,printMetricHistory,mount,options,dimensionFilters,refreshFilters,filterChanged,clearFilters,filterSnapshot,restoreFilters,selection,accepts,active,quantity,facts,asOf,done,putFact,quantityCell,showContractor,contractorValue,title,printControls,configurePrint,printOptions,pageEstimate,calendar,esc};
 })(window);
 
 

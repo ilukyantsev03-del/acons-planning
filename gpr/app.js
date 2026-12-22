@@ -964,7 +964,7 @@ for(const id of ['facadeRangeStart','facadeRangeEnd'])$(id).onchange=()=>{
 };
 $('facadePeriodOnly').onchange=applyFacadePeriod;
 $('includeOverdue').onchange=render;$('refreshCut').onclick=refreshCut;$('cutDate').onchange=refreshCut;
-$('facadeViews').querySelectorAll('button').forEach(b=>b.onclick=async()=>{await inlineEdits.flush();facadeView=b.dataset.view;$('facadeViews').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));if(facadeView==='cut'){$('criticalToolbar').hidden=true;cuts.activate();}else{cuts.deactivate();render();}});
+$('facadeViews').querySelectorAll('button').forEach(b=>b.onclick=async()=>{await inlineEdits.flush();facadeView=b.dataset.view;$('facadeViews').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));if(facadeView==='cut'){$('criticalToolbar').hidden=true;await cuts.activate();}else{cuts.deactivate();render();}});
 async function saveCalendarFact(id,day,raw){
  if(dirty)throw Error('Сначала сохраните карточку');
  const t=clone(tasks[id]),cutoff=isoOf(TODAY);
@@ -1069,7 +1069,7 @@ async function saveCutComment(id,value){
  await store.save('task',id,next);
  useData(store.snapshot());
 }
-const cuts=new window.GPR_CUTS.Controller({client,id:()=>store.scheduleId,normalize:d=>facadeCutRows(d),updateFilters:renderFilters,visible:d=>facadeCutRows(d,true),printPeriod:()=>{const p=$('facadePeriodOnly').checked&&facadePeriod();return p&&p.start+'/'+p.finish;},metricRows:d=>facadeCutRows(d,true,true),canEdit:()=>canWrite&&!store.writing,canSeeAdjustments:()=>canWrite,saveComment:saveCutComment,archiveTasks:id=>taskBatch.archive(id),onBaselineChanged:record=>{
+const cuts=new window.GPR_CUTS.Controller({client,id:()=>store.scheduleId,normalize:d=>facadeCutRows(d),updateFilters:rows=>renderFilters(rows.length?rows:undefined),visible:d=>facadeCutRows(d,true),printPeriod:()=>{const p=$('facadePeriodOnly').checked&&facadePeriod();return p&&p.start+'/'+p.finish;},metricRows:d=>facadeCutRows(d,true,true),canEdit:()=>canWrite&&!store.writing,canSeeAdjustments:()=>canWrite,saveComment:saveCutComment,archiveTasks:id=>taskBatch.archive(id),onBaselineChanged:record=>{
  if(record.id!=='baseline')return;
  store.rows.set(store.key('meta',record.id),record);
  baseline=record.data;
@@ -1116,6 +1116,28 @@ function makeServerDb(){
   return {collection:col=>({doc:id=>ref(col,id||'gpr-'+crypto.randomUUID())}),doc:path=>{const [col,id]=path.split('/');return ref(col,id);}};
 }
 db=makeServerDb();
+const shareView=window.GPR_SHARE_VIEW.mount({
+ host:document.querySelector('.top'),tabs:$('facadeViews'),cuts,workspace:gw,facade:true,
+ schedule:()=>store.scheduleId,title:()=>$('ttl').textContent,render,
+ extra:()=>({group:ui.group,zoom:ui.zoom,kpi:ui.kpi,closed:[...ui.collapsed]}),
+ applyExtra(data={}){
+  Object.assign(ui,{cat:$('fCat').value,stage:$('fStage').value,type:$('fType').value,con:$('fCon').value,
+   q:$('fSearch').value,sort:$('fSort').value,links:$('showLinks').checked});
+  ui.crit=criticalToolbar.active()?criticalToolbar.stageMode()?'stage':'project':'off';
+  for(const [id,key] of [['segGroup','group'],['segZoom','zoom']]){
+   const buttons=[...$(id).querySelectorAll('button')];
+   if(buttons.some(b=>b.dataset.v===data?.[key]))ui[key]=data[key];
+   buttons.forEach(b=>b.classList.toggle('on',b.dataset.v===ui[key]));
+  }
+  if(['','crit','late','risk','done','ready','start','over'].includes(data?.kpi))ui.kpi=data.kpi;
+  if(Array.isArray(data?.closed))ui.collapsed=new Set(data.closed.filter(x=>typeof x==='string'));
+ },
+ async activate(tab){
+  if($('statusDate').value)TODAY=dn($('statusDate').value);
+  if(tab==='cut')await $('facadeViews').querySelector('[data-view="cut"]').onclick();
+  else render();
+ }
+});
 async function loadSchedule(id){
   await inlineEdits.flush();
   if(id!==store.scheduleId&&inlineEdits.entries.size){
@@ -1130,7 +1152,7 @@ async function loadSchedule(id){
   try{
     const data=await store.load(id);dirty=false;draft=null;ui.sel=null;ui.collapsed.clear();ui.stage='';ui.type='';ui.con='';$('drawer').classList.remove('open');
     cutState=null;useData(data);cuts.invalidate();render();const url=new URL(location.href);url.searchParams.set('schedule',id);history.replaceState(null,'',url);$('scheduleSelect').value=id;
-    $('saveStatus').textContent='Данные загружены';banner('');requestAnimationFrame(scrollToday);
+    await shareView.ready();$('saveStatus').textContent='Данные загружены';banner('');requestAnimationFrame(scrollToday);
   }catch(error){banner('График не загружен: '+(error.message||'ошибка соединения'));$('saveStatus').textContent='Ошибка загрузки';throw error;}
   finally{loadingSchedule=false;$('scheduleSelect').disabled=false;$('reloadSchedule').disabled=false;updateAccess();}
 }
