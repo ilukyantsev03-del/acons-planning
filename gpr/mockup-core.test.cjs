@@ -33,3 +33,23 @@ test('Removing the last predecessor keeps the manually chosen start and recalcul
  assert.equal(after.tasks[2].start,edited.finish);
  assert.deepEqual(after.tasks[2].preds,link('b'));
 });
+
+test('A fixed start survives multiple links and unlock restores dependency scheduling',()=>{
+ const first=task('first','2026-11-16T08:00:00');
+ const second=task('second','2026-11-20T08:00:00');
+ const links=[{id:first.id,type:'ОН',lag:0},{id:second.id,type:'НН',lag:0}];
+ const pinned={...task('pinned','2026-11-18T08:00:00',1,links),startFixed:true};
+ const afterPinned=task('next','2026-11-19T08:00:00',1,[{id:pinned.id,type:'ОН',lag:0}]);
+ const before={tasks:[first,second,pinned,afterPinned],settings};
+ const moved=C.copy(before);
+ moved.tasks[1]=task('second','2026-11-23T08:00:00');
+ C.cascade(before,moved,second.id);
+ assert.equal(moved.tasks[2].start,pinned.start);
+ assert.deepEqual(moved.tasks[2].preds,links);
+ assert.equal(C.fixedStartConflict(moved.tasks[2],Object.fromEntries(moved.tasks.map(t=>[t.id,t])),settings),moved.tasks[1].start);
+ const unlocked=C.copy(moved);
+ delete unlocked.tasks[2].startFixed;
+ C.cascade(moved,unlocked,pinned.id,true);
+ assert.equal(unlocked.tasks[2].start,moved.tasks[1].start);
+ assert.equal(unlocked.tasks[3].start,unlocked.tasks[2].finish);
+});

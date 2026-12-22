@@ -52,6 +52,28 @@ let T0=0,T1=0,px=6.2;
 
 // ---------- schedule ----------
 let cycles=new Set();
+function facadeDates(task,by,visit,projectStart){
+  const duration=Math.max(1,+task.dur||1),requested=task.cons?dn(task.cons):null;
+  const fixed=task.startFixed===true&&requested!==null;
+  let linkStart=null,linkFinish=null;
+  for(const link of task.preds||[]){
+    const predecessor=visit(link.id);
+    if(!predecessor) continue;
+    const lag=+link.lag||0;
+    if(link.type==='ОО'||link.type==='НО'){
+      const date=(link.type==='ОО'?predecessor.f:predecessor.s)+lag;
+      linkFinish=Math.max(linkFinish??date,date);
+    }else{
+      const date=(link.type==='НН'?predecessor.s:predecessor.f+(by[link.id]?.ms?0:1))+lag;
+      linkStart=Math.max(linkStart??date,date);
+    }
+  }
+  let start=fixed?requested:Math.max(projectStart,requested??projectStart,linkStart??projectStart);
+  if(!fixed&&!task.stretch&&linkFinish!==null) start=Math.max(start,linkFinish-duration+1);
+  const finish=task.ms?start:task.stretch?Math.max(linkFinish??start+duration-1,start):start+duration-1;
+  const conflict=fixed&&(linkStart!==null&&start<linkStart||linkFinish!==null&&finish<linkFinish);
+  return conflict?{s:start,f:finish,linkConflict:true}:{s:start,f:finish};
+}
 function compute(){
   S={}; cycles=new Set(); ORD=[];
   const PS=dn(settings.projectStart||'2026-09-20');
@@ -61,19 +83,8 @@ function compute(){
     const t=tasks[id]; if(t?.finishOnly){const f=dn(t.finishOnly);S[id]={s:f,f};ORD.push(id);return S[id];} if(!t||(!t.ms&&!(t.dur>0)&&!t.stretch)||(t.ms&&!t.cons&&!(t.preds||[]).length)){S[id]=null;return null}
     if(vis.has(id)){cycles.add(id);return null}
     vis.add(id);
-    let sr=Math.max(PS,t.cons?dn(t.cons):PS), fr=null; const d=Math.max(1,+t.dur||1);
-    for(const p of (t.preds||[])){
-      const r=calc(p.id); if(!r) continue;
-      const lag=+p.lag||0;
-      if(p.type==='НН') sr=Math.max(sr,r.s+lag);
-      else if(p.type==='ОО'||p.type==='НО'){const v=(p.type==='ОО'?r.f:r.s)+lag; fr=fr==null?v:Math.max(fr,v)}
-      else sr=Math.max(sr,r.f+(tasks[p.id]?.ms?0:1)+lag);
-    }
-    vis.delete(id);
-    let st,f;
-    if(t.stretch){st=sr;f=Math.max(fr!=null?fr:st+d-1,st)}
-    else{st=fr!=null?Math.max(sr,fr-d+1):sr;f=st+d-1}
-    if(t.ms)f=st; S[id]={s:st,f}; ORD.push(id); return S[id];
+    S[id]=facadeDates(t,tasks,calc,PS);
+    vis.delete(id); ORD.push(id); return S[id];
   }
   for(const id in tasks) calc(id);
   // metrics
@@ -369,8 +380,7 @@ function render(){
   gw.scrollLeft=sl; gw.scrollTop=stp; inlineEdits.paint();
   drawLinks();
   if(!render._scrolled&&list.length){render._scrolled=1;requestAnimationFrame(scrollToday)}
-  $('bLinks').textContent=ui.links?'Скрыть связи':'Показать связи';
-  $('bLinks').setAttribute('aria-pressed',ui.links);
+  $('showLinks').checked=ui.links;
   $('bCollapse').textContent=ui.collapsed.size?'Развернуть все':'Свернуть все';
   if(ui.sel&&$('drawer').classList.contains('open')) refreshDrawerStats();
 }
@@ -489,7 +499,7 @@ gw.addEventListener('pointerup',e=>{
     const ns=r.s+dd; t.cons=isoOf(ns);
     tasks[d.id]=t; compute();
     const got=S[d.id].s;
-    saveTask(t,got!==ns?`Начало ограничено связью: раньше ${fmt(got)} работа начаться не может`:`Начало не ранее ${fmt(ns)}`);
+    saveTask(t,t.startFixed?`Фиксированное начало: ${fmt(ns)}`:got!==ns?`Начало ограничено связью: раньше ${fmt(got)} работа начаться не может`:`Начало не ранее ${fmt(ns)}`);
   }
 });
 gw.addEventListener('pointercancel',()=>{drag=null;render()});
@@ -511,7 +521,7 @@ $('fCon').onchange=e=>{ui.con=e.target.value;W.filterChanged('fCon');render()};
 let qt;$('fSearch').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{ui.q=e.target.value;render()},150)};
 $('bToday').onclick=scrollToday;
 $('bCtl').onclick=()=>{const c=$('ctl').classList.toggle('show');$('bCtl').setAttribute('aria-expanded',c)};
-$('bLinks').onclick=()=>{ui.links=!ui.links;render()};
+$('showLinks').onchange=()=>{ui.links=$('showLinks').checked;render()};
 $('bCollapse').onclick=()=>{if(cuts.active){cuts.toggleGroups();return;}
   if(ui.collapsed.size) ui.collapsed.clear();
   else { groups(filtered(false)).forEach(g=>{if(g.label!==null)ui.collapsed.add(g.key)}) }
@@ -609,9 +619,11 @@ function renderDrawer(){
     <div class="sect">Сроки и связи</div>
     <div class="g2">
       <div class="f"><label>Длительность, календ. дней</label><input id="dDur" type="number" min="1" value="${t.dur||''}"${dis}${t.stretch?' title="Для растягиваемой работы — длительность по умолчанию, если окончание не задано связью"':''}></div>
-      <div class="f"><label for="dCons">${t.preds?.length?'Начало не ранее':'Начало вручную'}</label><input id="dCons" type="date" value="${t.cons||''}"${dis}></div>
+      <div class="f"><label for="dCons">${t.startFixed?'Начало (фиксированная дата)':t.preds?.length?'Начало не ранее':'Начало вручную'}</label><input id="dCons" type="date" value="${t.cons||''}"${dis}></div>
       ${t.actualStart?`<div class="f"><label>Факт начала</label><span>${fmt(dn(t.actualStart.slice(0,10)))}</span></div>`:''}
     </div>
+    <label class="chk"><input type="checkbox" id="dStartFixed"${t.startFixed?' checked':''}${dis}> Зафиксировать дату начала</label>
+    <p class="rnote" id="dStartConflict" role="status" hidden></p>
     ${t.finishOnly?`<div class="f"><label>Только дата завершения</label><input id="dFinishOnly" type="date" value="${esc(t.finishOnly)}"${dis}></div>`:''}
     <label class="chk"><input type="checkbox" id="dStretch"${t.stretch?' checked':''}${dis}><span>Растягивать по связям: начало задают связи ОН/НН, окончание — связи ОО/НО</span></label>
     <label class="chk"><input type="checkbox" id="dMs"${t.ms?' checked':''}${dis}><span>Веха (контрольное событие, ромб на графике)</span></label>
@@ -641,6 +653,13 @@ function refreshDrawerStats(){
   const r=S[draft.id], m=draft._m, FLd=FL[draft.id]??null;
   if(saved) tasks[draft.id]=saved; else delete tasks[draft.id];
   compute();
+  const warning=$('dStartConflict');
+  if(warning){
+   warning.hidden=!r?.linkConflict;
+   warning.textContent=r?.linkConflict?'Фиксированная дата конфликтует со связями. Проверьте сроки предшественников.':'';
+  }
+  const label=document.querySelector('[for="dCons"]');
+  if(label)label.textContent=draft.startFixed?'Начало (фиксированная дата)':draft.preds?.length?'Начало не ранее':'Начало вручную';
   if(!m){el.innerHTML='';return}
   const rate=r&&m.vol&&TODAY>=r.s&&m.done>0?m.done/(TODAY-r.s+1):null;
   const fc=r&&m.vol?(m.complete?null:(rate?TODAY+Math.ceil((m.vol-m.done)/rate):null)):null;
@@ -666,7 +685,7 @@ function readDraft(){
   const vol=parseFloat(v('dVol')); t.vol=isNaN(vol)?null:vol;
   const op=parseFloat(v('dOpen')); t.open=isNaN(op)?0:op;
   const du=Number(v('dDur')); t.dur=!Number.isInteger(du)||du<1?null:du;
-  t.cons=v('dCons')||null;if($('dFinishOnly')){if(t.cons){delete t.finishOnly;t.dur=t.dur||1;}else{t.finishOnly=v('dFinishOnly')||null;t.dur=0;}}
+  t.cons=v('dCons')||null;if($('dStartFixed')?.checked)t.startFixed=true;else delete t.startFixed;if($('dFinishOnly')){if(t.cons){delete t.finishOnly;t.dur=t.dur||1;}else{t.finishOnly=v('dFinishOnly')||null;t.dur=0;}}
   if($('dClosed')) t.closed=$('dClosed').checked;if($('dPercent')){const n=Number(v('dPercent'));if(Number.isFinite(n)&&n>=0&&n<=100){t.manualPercent=n;t.progressMode=$('dProgressByFacts').checked?'volume':'percent';}}
   t.note=v('dNote');if($('dStatus'))t.status=v('dStatus');
   if(t.progressMode==='percent')window.GPR_CUTS.setManualProgress(t,t.manualPercent??0);
@@ -684,7 +703,8 @@ function bindDrawer(){
   $('dClose').onclick=closeDrawer;
   document.querySelectorAll('.succ a').forEach(a=>a.onclick=()=>{if(dirty&&!confirm('Изменения не сохранены. Перейти без сохранения?'))return;dirty=false;openDrawer(a.dataset.id)});
   if(!canWrite) return;
-  $('drawer').querySelectorAll('.db input,.db select,.db textarea').forEach(el=>{if(['fDate','fVal','dPercent','dStatus'].includes(el.id)||el.closest('[data-pred]'))return;el.addEventListener('input',markDirty);el.addEventListener('change',markDirty)});
+  $('drawer').querySelectorAll('.db input,.db select,.db textarea').forEach(el=>{if(['fDate','fVal','dPercent','dStatus','dStartFixed'].includes(el.id)||el.closest('[data-pred]'))return;el.addEventListener('input',markDirty);el.addEventListener('change',markDirty)});
+  $('dStartFixed').onchange=()=>{if(!$('dStartFixed').checked&&$('dPreds').querySelector('.predrow'))$('dCons').value='';markDirty();};
   const markPredDirty=()=>{
    $('dPredDirty').textContent='Есть несохранённые изменения';
    markDirty();
@@ -727,7 +747,6 @@ function bindDrawer(){
    host.insertAdjacentHTML('beforeend',facadePredRow(draft,{id:'',type:'ОН',lag:0},host.children.length,false));
    const row=host.lastElementChild;
    picker.bind(row,rows,draft.id,markPredDirty);
-   document.querySelector('[for="dCons"]').textContent='Начало не ранее';
    markPredDirty();
    row.querySelector('.predSearch').focus({preventScroll:true});
   };
@@ -736,7 +755,6 @@ function bindDrawer(){
    if(!button)return;
    const row=button.closest('.predrow');
    row.remove();
-   if(!$('dPreds').querySelector('.predrow'))document.querySelector('[for="dCons"]').textContent='Начало вручную';
    markPredDirty();
    $('dAddPred').focus({preventScroll:true});
  };
@@ -789,11 +807,12 @@ async function fixFacadeTaskBaseline(){if(!canWrite||store.writing)return;if(dir
 async function doSave(msg){
   const t=draft;
   if(!t.name){toast('Введите название работы');return}
+  if(t.startFixed&&!t.cons){toast('Укажите фиксированную дату начала');return}
   if(t.people!=null&&(!Number.isInteger(t.people)||t.people<0)){toast('Укажите целое число рабочих от нуля.');return}
   if(t.rateBasis!=='day'&&t.rateBasis&&t.rateExp>0&&!resourceFactor(t)){toast('Для выработки на ресурс укажите количество');return}
   if(t.preds.some(p=>!p.id)){toast('Выберите предшественника или удалите пустую связь.');return;}
   for(const p of t.preds){ if(wouldCycle(t.id,p.id)){toast(`Связь с #${tasks[p.id]?.num} создаст замкнутый круг — выберите другую работу`);return} }
-  const seen=new Set();t.preds=t.preds.filter(p=>!seen.has(p.id)&&seen.add(p.id));
+  const seen=new Set();t.preds=t.preds.filter(p=>{const key=JSON.stringify([p.id,p.type,p.lag]);return !seen.has(key)&&seen.add(key);});
   if(!await saveTask(clone(t),msg)){dirty=true;renderDrawer();return;}
   dirty=false;draft=clone(tasks[t.id]||t);renderDrawer();
 }
@@ -914,7 +933,7 @@ $('modalBg').addEventListener('click',e=>{if(e.target===$('modalBg'))$('modalBg'
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('modalBg').style.display==='flex'){$('modalBg').style.display='none';$('modal').className='modal'}else if($('drawer').classList.contains('open'))closeDrawer()}});
 
 // ---------- shared working view and baseline cut ----------
-function cutSchedule(data){const by=Object.fromEntries(data.tasks.map(t=>[t.id,t])),out={},active=new Set,ps=dn(data.settings.projectStart||'2026-09-20');function visit(id){if(id in out)return out[id];const t=by[id];if(!t||active.has(id))return null;if(t.finishOnly){const f=dn(t.finishOnly);return out[id]={s:f,f};}if((!t.ms&&!(t.dur>0)&&!t.stretch)||(t.ms&&!t.cons&&!t.preds?.length))return out[id]=null;active.add(id);let start=Math.max(ps,t.cons?dn(t.cons):ps),finish=null,dur=Math.max(1,+t.dur||1);for(const p of t.preds||[]){const r=visit(p.id);if(!r)continue;const lag=+p.lag||0;if(p.type==='НН')start=Math.max(start,r.s+lag);else if(p.type==='ОО'||p.type==='НО'){const n=(p.type==='ОО'?r.f:r.s)+lag;finish=finish===null?n:Math.max(finish,n);}else start=Math.max(start,r.f+(by[p.id]?.ms?0:1)+lag);}active.delete(id);if(t.stretch)return out[id]={s:start,f:Math.max(finish??start+dur-1,start)};start=finish!==null?Math.max(start,finish-dur+1):start;return out[id]={s:start,f:t.ms?start:start+dur-1};}data.tasks.forEach(t=>visit(t.id));return out;}
+function cutSchedule(data){const by=Object.fromEntries(data.tasks.map(t=>[t.id,t])),out={},active=new Set,ps=dn(data.settings.projectStart||'2026-09-20');function visit(id){if(id in out)return out[id];const t=by[id];if(!t||active.has(id))return null;if(t.finishOnly){const f=dn(t.finishOnly);return out[id]={s:f,f};}if((!t.ms&&!(t.dur>0)&&!t.stretch)||(t.ms&&!t.cons&&!t.preds?.length))return out[id]=null;active.add(id);const dates=facadeDates(t,by,visit,ps);active.delete(id);return out[id]=dates;}data.tasks.forEach(t=>visit(t.id));return out;}
 async function refreshCut(){if(cutBusy)return;if(dirty){toast('Сначала сохраните или закройте карточку.');return;}cutBusy=true;const day=$('cutDate').value,now=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());try{if(!day)throw Error('Укажите дату среза.');cutState=day<now?await store.asOf(day):null;$('cutNotice').textContent=day<now?'Сохранённое состояние на '+day+' относительно действующего базового плана.':'Текущий график относительно базового плана'+(baseline.date?' от '+baseline.date:'')+'.';render();}catch(e){cutState=false;$('cutNotice').textContent=e.message;if(facadeView==='cut')$('gwrap').innerHTML='<div class="empty">'+esc(e.message)+'</div>';}finally{cutBusy=false;}}
 function renderFacadeCut(){if(cutState===false){$('gwrap').innerHTML='<div class="empty">На выбранную дату сохранённого состояния нет. Выберите текущую дату или более позднюю сохранённую редакцию.</div>';return;}const data=cutState||snapshot(),dates=cutState?cutSchedule(data):S,selected=new Set(filtered(false,dates).map(t=>t.id));let rows=data.tasks.filter(t=>(selected.has(t.id)||cutState&&!tasks[t.id])&&inFacadePeriod(dates[t.id]));const horizon=+$('lookAhead').value;if(horizon){const a=dn($('cutDate').value);rows=rows.filter(t=>dates[t.id]&&dates[t.id].s<=a+horizon-1&&dates[t.id].f>=a);}const delta=n=>n==null?'—':(n>0?'+':'')+n+' дн.';const cell=n=>`<td class="${n>0?'bad':n<0?'good':''}">${delta(n)}</td>`;const renderRow=t=>{const r=dates[t.id],b=baseline.items[t.id];return `<tr><td class="cut-name"><b>${esc(t.name)}</b><small>${esc(stages[t.stage]?.short||stages[t.stage]?.name||'')}${t.contractor?' · '+esc(t.contractor):''}</small></td><td>${!cutState&&canWrite&&!t.ms&&!t.stretch&&!t.finishOnly?`<input class="durin" type="number" min="1" data-id="${esc(t.id)}" value="${t.dur}" aria-label="Длительность, дней">`:r&&!t.finishOnly?r.f-r.s+1:'—'}</td><td>${b?fmt(dateNumber(b[0])):'—'}</td><td>${b?fmt(dateNumber(b[1])):'—'}</td><td>${fmt(startOf(t,r))}</td><td>${fmt(finishOf(t,r))}</td>${cell(r&&b&&b[0]&&!t.finishOnly?r.s-dn(b[0]):null)}${cell(r&&b&&b[1]?r.f-dn(b[1]):null)}</tr>`;};const stageMap=Object.fromEntries(data.stages.map(s=>[s.id,s]));const body=groups(rows,dates,stageMap).map(g=>{if(g.label===null)return g.items.map(renderRow).join('');const closed=ui.collapsed.has(g.key);return `<tr class="cut-group" data-g="${esc(g.key)}"><th colspan="8"><button type="button" aria-expanded="${!closed}">${closed?'▸':'▾'} ${esc(g.label)} <span>${g.items.length} работ</span></button></th></tr>`+(closed?'':g.items.map(renderRow).join(''));}).join('');$('gwrap').innerHTML=`<table class="facade-cut"><thead><tr><th>Работа / местоположение</th><th>Дней</th><th>Базовое начало</th><th>Базовое окончание</th><th>Текущее начало</th><th>Текущее окончание</th><th>Сдвиг начала</th><th>Сдвиг окончания</th></tr></thead><tbody>${body}</tbody></table>`;}
 $('cutDate').value=isoOf(TODAY);$('compact').onchange=()=>{document.body.classList.toggle('compact-rows',$('compact').checked);render();};document.body.classList.add('compact-rows');$('nameWidth').oninput=()=>{document.documentElement.style.setProperty('--name-width',$('nameWidth').value+'px');updateRateColumns();render();};function updateRateColumns(){const actual=$('showActualRate').checked,planned=$('showPlannedRate').checked;document.body.classList.toggle('hide-actual-rate',!actual);document.body.classList.toggle('hide-planned-rate',!planned);document.documentElement.style.setProperty('--lw',((+$('nameWidth').value||460)+525+(planned?108:0)+(actual?80:0)+(window.GPR_WORKSPACE.quantity()?130:0)+(ui.crit!=='off'?76:0))+'px');}

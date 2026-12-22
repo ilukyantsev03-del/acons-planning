@@ -23,7 +23,7 @@
 
 /* Shared compact snapshot view. Print selection never edits task data. */
 body.cut-view-active .mock-legend,body.cut-view-active .top .legend,
-body.cut-view-active #zooms,body.cut-view-active #segZoom,body.cut-view-active #bLinks,
+body.cut-view-active #zooms,body.cut-view-active #segZoom,
 body.cut-view-active #bToday,body.cut-view-active #fCrit,
 body.cut-view-active label:has(#showLinks),body.cut-view-active label:has(#calendarFacts),
 body.cut-view-active label:has(#quantityColumns),body.cut-view-active label:has(#nameWidth),

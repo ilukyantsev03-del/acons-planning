@@ -181,7 +181,7 @@ function compactControls(host){
  const facade=!!document.getElementById('fStage');
  for(const id of facade?['segGroup','fCat','fStage','fSearch','lookAhead']:['rowMode','groupFilter','search','lookAhead','hideDone'])move(id,main);
  for(const filter of host.querySelectorAll('.multi-filter'))main.append(filter);
- for(const id of facade?['facadeRangeStart','facadeRangeEnd','facadePeriodOnly','segZoom','bToday','bLinks','bCollapse','bReset']:['rangeStart','rangeEnd','periodOnly','zooms','showLinks','collapse'])move(id,calendar);
+ for(const id of facade?['facadeRangeStart','facadeRangeEnd','facadePeriodOnly','segZoom','showLinks','bToday','bCollapse','bReset']:['rangeStart','rangeEnd','periodOnly','zooms','showLinks','collapse'])move(id,calendar);
  move('calendarFacts',calendar);
  for(const id of ['includeOverdue','compact','nameWidth','quantityColumns',...(facade?['fCrit','fSort','fType','fCon','cutDate','refreshCut']:['baselineSelect','reportDate','compareDate','compare'])])move(id,content);
  for(const el of [...host.querySelectorAll('.extra-settings,.mock-legend,.legend')])if(!more.contains(el))content.append(el);
