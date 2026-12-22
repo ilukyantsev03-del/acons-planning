@@ -26,7 +26,7 @@ body.cut-view-active .mock-legend,body.cut-view-active .top .legend,
 body.cut-view-active #zooms,body.cut-view-active #segZoom,
 body.cut-view-active #bToday,body.cut-view-active #fCrit,
 body.cut-view-active label:has(#showLinks),body.cut-view-active label:has(#calendarFacts),
-body.cut-view-active label:has(#quantityColumns),body.cut-view-active label:has(#nameWidth),
+body.cut-view-active label:has(#contractorColumn),body.cut-view-active label:has(#quantityColumns),body.cut-view-active label:has(#nameWidth),
 body.cut-view-active label:has(#showPlannedRate),body.cut-view-active label:has(#showActualRate){display:none!important}
 body.cut-view-active .cut-controls{gap:8px 12px;margin:8px 0 12px}
 body.cut-view-active .cut-controls input[type=date],body.cut-view-active .cut-controls select{padding:7px}

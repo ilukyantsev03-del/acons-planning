@@ -6,7 +6,7 @@ class InlineEdits{
   this.entries=new Map();
   this.running=null;
   this.needsRender=false;
-  host.addEventListener('input',e=>this.queue(e.target));
+  host.addEventListener('input',e=>{if(!e.target.hasAttribute?.('data-save-on-change'))this.queue(e.target);});
   host.addEventListener('change',e=>this.queue(e.target));
   host.addEventListener('focusout',()=>setTimeout(()=>this.refresh(),0));
   host.addEventListener('keydown',e=>{

@@ -47,7 +47,7 @@ function lockPrivate(){
  $('criticalToolbar').hidden=true;criticalToolbar.clear();mockCritical=null;
  owner=false;live=shown=prior=base=null;loadedBaselineId='';baseVersion=null;refreshWorkOptions();versions.clear();revision=0;dirty=false;closeEditor(true);document.body.classList.add('private-locked');$('metrics').innerHTML='';window.GPR_REPORT.close(document);if($('printDialog').open)$('printDialog').close();$('baselineSelect').replaceChildren();$('finishingFilters')?.remove();$('workspace').innerHTML='<div class="m-empty">График доступен владельцу после входа. Используйте кнопку «Войти для редактирования».</div>';setAccess();$('accessStatus').textContent='Закрытый график · требуется вход';
 }
-async function load(){if(busy)return;if(dirty&&!confirm('Закрыть несохранённые изменения карточки?'))return;clearError();closeEditor(true);const firstAuth=await client.auth.getSession();if(firstAuth.error)throw firstAuth.error;session=firstAuth.data.session;canCreateSchedules=!!session&&await ScheduleTools.canCreate(client);await listSchedules();const rows=await paginate(()=>client.from('gpr_items').select('kind,id,data,version').eq('schedule_id',sid).or('kind.neq.meta,id.in.(settings,revision)').order('kind').order('id'));
+async function load({duringSave=false}={}){if(busy&&!duringSave)return;if(dirty&&!confirm('Закрыть несохранённые изменения карточки?'))return;clearError();closeEditor(true);const firstAuth=await client.auth.getSession();if(firstAuth.error)throw firstAuth.error;session=firstAuth.data.session;canCreateSchedules=!!session&&await ScheduleTools.canCreate(client);await listSchedules();const rows=await paginate(()=>client.from('gpr_items').select('kind,id,data,version').eq('schedule_id',sid).or('kind.neq.meta,id.in.(settings,revision)').order('kind').order('id'));
  const data={tasks:[],stages:[],settings:{}};versions=new Map;for(const r of rows){versions.set(r.kind+'/'+r.id,r.version);if(r.kind==='task')data.tasks.push(r.data);if(r.kind==='stage')data.stages.push(r.data);if(r.id==='settings'&&r.kind==='meta')data.settings=r.data;if(r.id==='revision'&&r.kind==='meta')revision=r.version;}
  if(!rows.length&&(isPrivate()||sid.startsWith('gpr-'))){lockPrivate();throw Error('Войдите под аккаунтом владельца: график закрыт на время интеграции и тестирования.');}
  if(data.settings.profile!=='mockup')throw Error('Этот график открывается в основном интерфейсе.');C.validate(data);live=data;
@@ -213,13 +213,14 @@ function render(){const showStartReminders=!!shown&&!historical&&!cuts.active&&v
  };
  const barStyle=({left,width})=>`left:${left}px;width:${width}px`;
  const band=(t,cls)=>{const range=barRange(t);return range?`<div class="${cls}" style="${barStyle(range)}"></div>`:'';};
+ const showContractor=W.showContractor();
  const body=rows.map(({t,depth},index)=>{
  const reminder=showStartReminders&&needsStartConfirmation(t,reminderDay);
  const previous=rows[index-1]?.t,zoneBreak=isParking()&&!t.summary&&t.section==='Земляные работы и анкеры'&&(!previous||previous.summary||previous.parent!==t.parent);
  const range=barRange(t),p=C.progress(t),critical=criticalEnabled&&mockCritical.critical.has(t.id),criticalClass=critical?' critical-driving':'';
  const bar=!range?'':t.ms&&!t.summary?`<div class="mock-diamond${criticalClass}" data-open="${esc(t.id)}" style="left:${range.left+cell/2-6.5}px"></div>`:`<div class="mock-bar${criticalClass}" data-open="${esc(t.id)}" style="${barStyle(range)}"><div class="done" style="width:${p}%"></div></div>`;
- return `<tr data-id="${esc(t.id)}" data-depth="${depth}" data-section="${esc(t.id.startsWith('parking-section-')?t.id:'')}" class="${zoneBreak?'parking-zone-start':''} ${isFinishing()?window.GPR_FINISHING.rowClass(t):''} ${t.summary?'summary':''} ${!t.parent?'root':''} ${reminder?'start-confirmation-row':''}">${nameCell(t,depth,reminder)}${percentCell(t)}${statusCell(t)}${W.quantityCell(t)}${durationCell(t)}<td class="dates"><span class="date-current"><b>Текущий</b><time>${fmt(t.start)} — ${fmt(t.finish)}</time></span><span class="date-base"><b>База</b><time>${bb[t.id]?fmt(bb[t.id].start)+' — '+fmt(bb[t.id].finish):'не задана'}</time></span></td>${shiftCell(t,bb[t.id])}${criticalEnabled?`<td class="critical-reserve ${critical?'is-critical':''}">${t.summary?'':esc(Critical.reserveLabel(mockCritical.reserve.get(t.id)))}</td>`:''}<td class="timeline" style="width:${width}px;--cell:${cell}px">${off}${todayLine}${bb[t.id]?band(bb[t.id],'mock-base'):''}${ps.has(t.id)?band(ps.get(t.id),'mock-prior'):''}${bar}</td></tr>`;}).join('');
- work.innerHTML=`<table class="mock-table" style="width:${(+$('nameWidth').value||460)+110+145+96+232+78+(criticalEnabled?76:0)+width+(W.quantity()?150:0)}px"><colgroup><col style="width:${+$('nameWidth').value||460}px"><col style="width:110px"><col style="width:145px">${W.quantity()?'<col style="width:150px">':''}<col style="width:96px"><col style="width:232px"><col style="width:78px">${criticalEnabled?'<col style="width:76px">':''}<col style="width:${width}px"></colgroup><thead><tr><th>${sid==='mockup-block2'?'№ · ':''}Работа / группа</th><th>Готово</th><th>Статус</th>${W.quantity()?'<th>Выполнено / объём</th>':''}<th title="Длительность по календарю графика">Дней</th><th>Текущие сроки / база</th><th>Сдвиг</th>${criticalEnabled?'<th>Резерв пути</th>':''}<th class="timeline"><div class="mock-scale" style="width:${width}px">${months}${dayHead}${zoom==='day'?'':todayLine}</div></th></tr></thead><tbody>${body}</tbody></table>`;bindRows();work.scrollLeft=sl;work.scrollTop=st;scheduleLinks();}
+ return `<tr data-id="${esc(t.id)}" data-depth="${depth}" data-section="${esc(t.id.startsWith('parking-section-')?t.id:'')}" class="${zoneBreak?'parking-zone-start':''} ${isFinishing()?window.GPR_FINISHING.rowClass(t):''} ${t.summary?'summary':''} ${!t.parent?'root':''} ${reminder?'start-confirmation-row':''}">${nameCell(t,depth,reminder)}${percentCell(t)}${statusCell(t)}${showContractor?`<td class="contractor-column">${W.contractorValue(t,owner&&!historical)}</td>`:''}${W.quantityCell(t)}${durationCell(t)}<td class="dates"><span class="date-current"><b>Текущий</b><time>${fmt(t.start)} — ${fmt(t.finish)}</time></span><span class="date-base"><b>База</b><time>${bb[t.id]?fmt(bb[t.id].start)+' — '+fmt(bb[t.id].finish):'не задана'}</time></span></td>${shiftCell(t,bb[t.id])}${criticalEnabled?`<td class="critical-reserve ${critical?'is-critical':''}">${t.summary?'':esc(Critical.reserveLabel(mockCritical.reserve.get(t.id)))}</td>`:''}<td class="timeline" style="width:${width}px;--cell:${cell}px">${off}${todayLine}${bb[t.id]?band(bb[t.id],'mock-base'):''}${ps.has(t.id)?band(ps.get(t.id),'mock-prior'):''}${bar}</td></tr>`;}).join('');
+ work.innerHTML=`<table class="mock-table" style="width:${(+$('nameWidth').value||460)+110+145+96+232+78+(criticalEnabled?76:0)+width+(W.quantity()?150:0)+(showContractor?180:0)}px"><colgroup><col style="width:${+$('nameWidth').value||460}px"><col style="width:110px"><col style="width:145px">${showContractor?'<col style="width:180px">':''}${W.quantity()?'<col style="width:150px">':''}<col style="width:96px"><col style="width:232px"><col style="width:78px">${criticalEnabled?'<col style="width:76px">':''}<col style="width:${width}px"></colgroup><thead><tr><th>${sid==='mockup-block2'?'№ · ':''}Работа / группа</th><th>Готово</th><th>Статус</th>${showContractor?'<th>Подрядчик</th>':''}${W.quantity()?'<th>Выполнено / объём</th>':''}<th title="Длительность по календарю графика">Дней</th><th>Текущие сроки / база</th><th>Сдвиг</th>${criticalEnabled?'<th>Резерв пути</th>':''}<th class="timeline"><div class="mock-scale" style="width:${width}px">${months}${dayHead}${zoom==='day'?'':todayLine}</div></th></tr></thead><tbody>${body}</tbody></table>`;bindRows();work.scrollLeft=sl;work.scrollTop=st;scheduleLinks();}
 let linkFrame=0;
 function scheduleLinks(){
  if(linkFrame)cancelAnimationFrame(linkFrame);
@@ -249,11 +250,12 @@ function renderComparison(rows){if(!prior){$('workspace').innerHTML='<div class=
  for(const d of diff.values())if(d.removed&&match(d.was)&&!$('groupFilter').value&&(!isLifts()||W.accepts(d.was)))body+=`<tr class="removed">${nameCell(d.was,0)}<td>${nf(C.progress(d.was))}%</td><td colspan="8">Удалена из текущего графика</td></tr>`;
  $('workspace').innerHTML=`<table class="mock-table compare-table"><thead><tr><th>Работа / группа</th><th>Было</th><th>Стало</th><th>Прирост</th><th>Окончание было</th><th>Окончание стало</th><th>Отклонение к базе на ${fmt($('compareDate').value)}</th><th>Отклонение к базе на ${fmt($('reportDate').value)}</th><th>Изменение срока за период</th><th>Изменение</th></tr></thead><tbody>${body}</tbody></table>`;bindRows();}
 const inlineEdits=new window.GPR_INLINE_EDITS($('workspace'),{
- identify:input=>input.dataset?.status?{id:input.dataset.status,field:'status'}:input.dataset?.percent||input.dataset?.duration?{id:input.dataset.percent||input.dataset.duration,field:input.dataset.percent?'percent':'duration'}:null,
+ identify:input=>input.dataset?.contractor?{id:input.dataset.contractor,field:'contractor'}:input.dataset?.status?{id:input.dataset.status,field:'status'}:input.dataset?.percent||input.dataset?.duration?{id:input.dataset.percent||input.dataset.duration,field:input.dataset.percent?'percent':'duration'}:null,
  read:({id,field})=>{
   const task=live?.tasks.find(t=>t.id===id);
   if(!task)return '';
   if(field==='status')return task.status||'';
+  if(field==='contractor')return task.contractor||'';
   return field==='percent'?window.GPR_CUTS.displayProgress(C.progress(task)):task.dur==null?'':Math.ceil(task.dur);
  },
  save:async ({id,field},value)=>{
@@ -262,7 +264,9 @@ const inlineEdits=new window.GPR_INLINE_EDITS($('workspace'),{
   if(busy)throw Error('Дождитесь сохранения карточки.');
   const next=C.copy(live),task=next.tasks.find(t=>t.id===id),n=Number(value);
   if(!task||task.summary)throw Error('Работа не найдена.');
-  if(field==='status'){
+  if(field==='contractor'){
+   task.contractor=value.trim();
+  }else if(field==='status'){
    window.GPR_CUTS.setTaskStatus(task,value,C.progress(task));
   }else if(field==='duration'){
    if(task.ms||task.actualFinish&&!keepPlanDates())throw Error('Длительность работы недоступна для правки.');
@@ -289,7 +293,7 @@ function bindRows(){document.querySelectorAll('[data-entry-add]').forEach(el=>el
 function closeEditor(force=false){if(dirty&&!force&&!confirm('Закрыть карточку без сохранения?'))return false;$('drawer').classList.remove('open');draft=null;dirty=false;return true;}
 function option(id,label,current){return`<option value="${esc(id)}"${id===current?' selected':''}>${esc(label)}</option>`;}
 function field(label,id,value,type='text',disabled=false){return`<div class="f"><label for="${id}">${label}</label><input id="${id}" type="${type}" value="${esc(value??'')}" ${disabled?'disabled':''} ${type==='number'?(id==='taskDuration'?'step="1"':'step="any"'):''}></div>`;}
-function openEditor(id){if(inlineEdits.hasPending())return inlineEdits.flush().then(()=>openEditor(id));if(dirty&&!confirm('Закрыть несохранённые изменения?'))return;const t=shown.tasks.find(t=>t.id===id);if(!t){error(Error('Эта работа отсутствует в выбранном состоянии.'));return;}draft=C.copy(t);dirty=false;editor();$('drawer').classList.add('open');}
+function openEditor(id){if(inlineEdits.hasPending())return inlineEdits.flush().then(()=>openEditor(id));if(busy)return;if(dirty&&!confirm('Закрыть несохранённые изменения?'))return;const t=shown.tasks.find(t=>t.id===id);if(!t){error(Error('Эта работа отсутствует в выбранном состоянии.'));return;}draft=C.copy(t);dirty=false;editor();$('drawer').classList.add('open');}
 function parkingParent(t){const seen=new Set;let p=shown.tasks.find(x=>x.id===t.parent);while(p&&!seen.has(p.id)){seen.add(p.id);if(p.parent==='parking-root')return p;p=shown.tasks.find(x=>x.id===p.parent);}return null;}
 function parkingFields(t,ro){const parent=shown.tasks.find(x=>x.id===t.parent),section=t.section||parkingParent(t)?.name||'',zone=t.zone||(parent?.parent&&parent.parent!=='parking-root'?parent.name:'');return `<div class="sect">Расположение в паркинге</div>${field('Раздел (по родительской группе)','parkingSection',section,'text',true)}<div class="g2">${field('Захватка / зона','parkingZone',zone,'text',ro)}${field('Этаж / номер','parkingFloor',t.floor,'text',ro)}</div>${field('Ресурс / установка','parkingResource',t.resourceName,'text',ro)}<p class="drawer-note">Название работы вводите отдельно от захватки. Расположение выводится подписью под работой и попадает в печать.</p>`;}
 function readParkingFields(t){if(!parkingParent(t))throw Error('Выберите раздел паркинга или группу внутри раздела.');t.section=parkingParent(t).name;t.zone=$('parkingZone').value.trim();t.floor=$('parkingFloor').value.trim();t.resourceName=$('parkingResource').value.trim();}
@@ -429,13 +433,22 @@ async function commit(next,label,{inline=false,recordUndo=true}={}){if(!owner||h
    for(const row of rows)versions.set('task/'+row.id,row.version);
    live=state;shown=C.copy(state);C.rollup(shown);cuts.cache.clear();
   }else{
-   busy=false;dirty=false;closeEditor(true);await load();
+   dirty=false;await load({duringSave:true});
   }
  }finally{busy=false;setAccess();}
  $('saveStatus').textContent=label||'Сохранено';
 }
 async function fixTaskBaseline(){if(!owner||historical||busy)return;if(dirty)throw Error('Сначала сохраните изменения карточки.');const t=live.tasks.find(x=>x.id===draft.id),baseId=$('baselineSelect').value||live.settings.initialBaseline||'baseline-task-plan';if(!t||t.summary)throw Error('Сначала сохраните отдельную работу.');busy=true;setAccess();try{await E.fixBaseline(client,{schedule:sid,task:t.id,baseline:baseId,taskVersion:versions.get('task/'+t.id),baselineVersion:baseVersion,start:t.start,finish:t.finish});busy=false;closeEditor(true);await load();render();openEditor(t.id);$('saveStatus').textContent='Базовый план зафиксирован только для этой работы';}finally{busy=false;setAccess();}}
-async function saveEditor(){readEditor();const next=C.copy(live),old=next.tasks.find(t=>t.id===draft.id),predChanged=!same(old?.preds,draft.preds)||!!old?.startFixed&&!draft.startFixed;if(old)Object.assign(old,C.copy(draft));else next.tasks.push(C.copy(draft));C.cascade(live,next,draft.id,predChanged);await commit(next,'Изменения и состояние графика сохранены');}
+async function saveEditor(){
+ readEditor();
+ const next=C.copy(live),index=next.tasks.findIndex(t=>t.id===draft.id),old=next.tasks[index];
+ const recalculate=!same(old?.preds,draft.preds)||old?.startFixed&&!draft.startFixed;
+ const task=C.copy(draft);
+ if(index<0)next.tasks.push(task);
+ else next.tasks[index]=task;
+ C.cascade(live,next,task.id,recalculate);
+ await commit(next,'Изменения и состояние графика сохранены');
+}
 async function deleteEditor(){readEditor();if(live.tasks.some(t=>t.parent===draft.id))throw Error('Сначала перенесите или удалите вложенные записи.');if(!confirm('Удалить запись и связи с ней? Состояние до удаления останется в истории.'))return;const next=C.copy(live);next.tasks=next.tasks.filter(t=>t.id!==draft.id);for(const t of next.tasks)t.preds=(t.preds||[]).filter(p=>p.id!==draft.id);C.rollup(next);await commit(next,'Запись удалена; история сохранена');}
 function addTask(sourceId=null){if(!owner||historical||busy)return;if(dirty&&!confirm('Закрыть несохранённые изменения?'))return;const source=typeof sourceId==='string'?live.tasks.find(t=>t.id===sourceId):null,max=Math.max(0,...live.tasks.map(t=>Number(t.num)).filter(Number.isFinite)),root=live.tasks.find(t=>!t.parent)?.id||null;
  let parent=source?(source.summary?source.id:source.parent):$('groupFilter').value||root;

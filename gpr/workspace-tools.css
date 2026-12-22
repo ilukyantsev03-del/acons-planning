@@ -162,3 +162,9 @@ html[data-theme="dark"]{--sunday-ink:#ff8585;--sunday-bg:rgba(248,113,113,.11)}
   --fact-day-width:4rem;
  }
 }
+
+/* The contractor column uses the same editor in both Gantt views. */
+.contractor-column{min-width:0}
+.lab .contractor-column,.chead .contractor-column{flex:0 0 170px}
+.contractor-column > span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.contractor-inline{box-sizing:border-box;width:100%;min-width:0;font:inherit}
