@@ -17,39 +17,112 @@
 .view-menu .accessbar{display:grid;gap:7px;margin:0;padding:7px 0 0;border-top:1px solid var(--line)}
 .view-menu .accessbar select{width:100%;max-width:100%}
 .view-menu .accessbar .spacer{display:none}
-.view-filters{margin:0 0 0 auto;inset:0 0 0 auto;width:min(470px,100%);height:100dvh;max-height:none;max-width:none;padding:0;box-sizing:border-box;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
-.view-filters[open]{display:flex;flex-direction:column}
-.view-filters::backdrop{background:#121c335b}
-.view-filters>header,.view-filters>footer{padding:12px 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
-.view-filters>header h2{margin:0;font-size:19px}
-.view-filters>footer{border-top:1px solid var(--line);border-bottom:0;justify-content:flex-end}
-.view-filter-content{padding:8px 16px;flex:1;overflow:auto;min-height:0}
-.view-filter-content .multi-filter[open]{max-width:100%;width:100%}
-.view-filter-content .multi-options{position:static;max-height:215px;overflow:auto}
-.view-filter-content .compact-more[open]{max-height:none;overflow:visible}
-.view-filter-content .selection-metric-values{display:flex;flex-wrap:wrap}
+/* Work controls stay close to the timeline; filtering has its own layout. */
+.shareable-view .top,.shareable-view .mock-top{position:relative;z-index:10;padding:10px 14px 8px;overflow:visible}
+.shareable-view .titlebar{padding-bottom:4px}
+.shareable-view .view-navigation{margin-top:3px}
+.shareable-view .view-summary{margin-top:5px;padding:7px 0 2px;gap:6px}
+.view-summary .view-selection{min-width:0;font-size:13px;font-weight:550}
+.view-quick{display:none;align-items:center;gap:7px;min-width:0;flex:1}
+.view-wide-controls .view-selection{display:none}
+.view-wide-controls .view-quick{display:flex}
+.view-quick>.multi-filter{min-width:0;max-width:215px;margin:0}
+.view-quick>.multi-filter>summary,.view-quick>.view-quick-period>summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.view-quick>input[type=search]{flex:1 1 160px;min-width:85px;max-width:255px}
+.view-quick>select{min-width:0;max-width:210px}
+.view-quick-period{position:relative;flex:none}
+.view-quick-period>summary{list-style:none}
+.view-quick-period>summary::-webkit-details-marker{display:none}
+.view-quick-period .view-menu{width:max-content;max-width:90vw}
+.view-quick-period .view-menu input{max-width:143px}
+.view-quick .multi-filter[open]{z-index:48}
+.view-quick .multi-filter>summary[data-caption]{font-size:0}
+.view-quick .multi-filter>summary[data-caption]::after{content:attr(data-caption);font-size:13px}
+.view-picker-options{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:6px;padding:7px 0}
+.view-quick .view-picker-options{position:absolute;top:calc(100% + 4px);left:0;width:280px;padding:8px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:var(--surface);box-shadow:0 12px 30px #0003}
+.view-picker-options>input{width:100%;min-width:0;box-sizing:border-box}
+.view-picker-options .multi-options,.view-quick .multi-filter[open] .view-picker-options .multi-options{position:static;grid-column:1/-1;min-width:0;max-width:none;max-height:min(240px,45vh);padding:0;border:0;box-shadow:none;overflow:auto}
+.shareable-view #finishingFilters:empty{display:none}
+.view-filter-toggle[aria-expanded=true],.view-display-toggle[aria-expanded=true]{border-color:#5e789c;background:var(--surface2)}
+.view-filters-inline{margin-top:6px;max-height:min(52vh,440px)}
+.view-filters-inline:not([hidden]){display:flex}
+.view-filters [hidden],.view-filters-inline[hidden]{display:none!important}
+.view-filters{display:flex;flex-direction:column;min-width:0;width:100%;max-height:inherit;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:var(--surface2);color:var(--ink)}
+.view-filters-modal{margin:0;inset:0;width:100%;height:100dvh;max-height:none;max-width:none;padding:0;box-sizing:border-box;border:0;background:var(--surface);color:var(--ink)}
+.view-filters-modal[open]{display:flex}
+.view-filters-modal .view-filters{height:100%;border:0;border-radius:0;background:var(--surface)}
+.view-filters>header,.view-filters>footer{padding:8px 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+.view-filters>header h2{margin:0;font-size:16px;line-height:1.2}
+.view-filters>footer{border-top:1px solid var(--line);border-bottom:0}
+.view-filters>footer button:last-child{margin-left:auto}
+.view-filters .view-reset{border-color:transparent;background:transparent;color:var(--muted)}
+.view-filter-content{padding:10px 14px;flex:1;overflow:auto;min-height:0}
+.view-filter-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.view-filter-grid>section{min-width:0}
+.view-filter-grid>section+section{padding-left:16px;border-left:1px solid var(--line)}
+.view-filter-grid>section h3{margin:0 0 8px;font-size:14px}
+.view-filter-grid [data-fields]{display:grid;align-content:start;gap:6px}
+.view-filter-grid select,.view-filter-grid input[type=search],.view-filter-grid :is(#search,#fSearch){width:100%;max-width:none!important}
+.view-filter-grid [data-fields]>label,.view-dates>label{display:flex;align-items:center;justify-content:flex-start;gap:7px;min-height:26px;font-size:13px}
+.view-filter-grid label input[type=checkbox]{flex:0 0 15px;width:15px;min-width:15px;height:15px;min-height:0;margin:0}
+.view-dates{display:flex;flex-wrap:wrap;gap:6px 10px}
+.view-filter-grid .multi-filter{max-width:none;width:100%;margin:0}
+.view-filter-grid .multi-filter>summary{background:var(--surface);border-color:var(--line);max-width:100%}
+.view-filter-grid .multi-options{position:static;max-height:180px;overflow:auto}
+.view-filter-grid .multi-filter input:not([type=checkbox]){width:100%;box-sizing:border-box}
+.view-display-controls .compact-more[open]{max-height:none;overflow:visible}
+.view-display-controls>.today{display:inline-flex;align-items:center;margin:0 10px 4px 0;gap:6px}
+.view-metrics .selection-metrics{margin:7px 0 0;background:var(--surface);border-color:var(--line);border-radius:7px}
+.view-metrics .selection-metrics>summary{padding:6px 0;overflow:auto}
+.view-metrics .selection-metrics>summary::after{display:none}
+.view-metrics .selection-metric-values{gap:0;align-items:stretch}
+.view-metrics .selection-metric-values>div{display:grid;gap:2px;align-content:center;padding:2px 12px}
+.view-metrics .selection-metric-values strong{font-size:clamp(16px,1.3vw,22px);line-height:1.12}
+.view-metrics .selection-metric-values small{line-height:1.2}
+.view-metrics:empty{display:none}
 .mobile-view-modes{display:none}
 @media(max-width:760px){
  html:has(.shareable-view),body.shareable-view{height:100dvh;min-height:0;overflow:hidden}
  body.shareable-view{display:flex;flex-direction:column}
  .shareable-view .top,.shareable-view .mock-top{position:relative;z-index:10;max-height:none;flex:none}
- .shareable-view .titlebar h1{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .shareable-view .titlebar h1{flex:1 1 auto;overflow:hidden;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
  .shareable-view .view-share .view-menu{right:-48px}
  .shareable-view .view-navigation,.shareable-view .view-navigation .seg{flex-wrap:nowrap;white-space:nowrap}
  .shareable-view .view-navigation{overflow:auto;scrollbar-width:thin}
  .shareable-view .view-navigation .seg button{flex:none;padding-inline:6px;font-size:12px}
  .shareable-view .mobile-view-modes:not([hidden]){display:flex;margin-top:5px}
  .mobile-view-modes button{flex:1}
- .view-filters>footer button{width:100%;min-height:42px}
+ .shareable-view .top,.shareable-view .mock-top{padding:7px 8px 6px}
+ .view-filters-modal .view-filters>header,.view-filters-modal .view-filters>footer{padding:12px 14px}
+ .view-filters-modal .view-filters>footer{padding-bottom:max(12px,env(safe-area-inset-bottom))}
+ .view-filters-modal .view-filters>footer button{min-height:42px}
+ .view-filters-modal .view-filters input:not([type=checkbox]),.view-filters-modal .view-filters select,.view-filters-modal .view-filter-grid summary{min-height:40px;font-size:14px}
+ .view-filter-grid{grid-template-columns:1fr;gap:12px}
+ .view-filter-grid>section+section{padding:10px 0 0;border-left:0;border-top:1px solid var(--line)}
+ .view-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .view-dates>label{flex-direction:column;align-items:flex-start;justify-content:center}
+ .shareable-view :is(.top,.mock-top) .view-dates input[type=date]{width:100%;min-width:0;max-width:none}
+ .view-metrics .selection-metric-values{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(124px,max-content)}
+ .view-metrics .selection-metric-values>div{padding-inline:9px}
+ .view-metrics .selection-metrics>summary{scrollbar-width:thin}
  .shareable-view #workspace,.shareable-view #gwrap{flex:1;min-height:0;height:auto}
  .view-mobile-list #workspace>.mock-table,.view-mobile-list #gwrap>.ginner{width:100%!important;min-width:0!important;display:block}
  .view-mobile-list .mock-table :is(colgroup,thead),.view-mobile-list .mock-link-clip,.view-mobile-list #gwrap :is(.ghead,.trk,#ovl,#links){display:none!important}
  .view-mobile-list .mock-table tbody{display:block}
  .view-mobile-list .mock-table tbody tr,.view-mobile-list #gwrap .row>.lab{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:4px 10px;padding:8px 10px;border-bottom:1px solid var(--line)}
+ .shareable-view.view-mobile-list .mock-table tbody tr{height:auto;min-height:0}
+ .view-mobile-list .mock-table tbody tr .mock-name{box-shadow:none}
+ .view-mobile-list .mock-table tbody tr>td{background:transparent!important}
+ .view-mobile-list .mock-table tbody tr.summary{background:var(--surface2)}
+ .view-mobile-list .mock-table tbody tr.summary .dates{display:none}
+ .view-mobile-list .mock-table .mock-name>.entry-add{display:none}
+ .view-mobile-list .mock-table tr:not(.summary) .percent{grid-column:2;grid-row:1/3;align-self:center}
+ .view-mobile-list .mock-table .mock-name>small,.view-mobile-list #gwrap .row .s{display:none}
+ .view-mobile-list .mock-table .mock-work-number{display:none!important}
+ .view-mobile-list :is(.mock-table,#gwrap) .date-current{background:none;border:0;padding:0;color:var(--muted)}
  .view-mobile-list .mock-table tbody tr>td,.view-mobile-list #gwrap .row>.lab>*{display:none}
  .view-mobile-list .mock-table tbody tr>:is(.mock-name,.percent,.dates),.view-mobile-list #gwrap .row>.lab>:is(.t,.p,.facade-date-stack,.caret){display:block;min-width:0;width:auto;height:auto;position:static;padding:0;border:0}
  .view-mobile-list .mock-table .mock-name{padding-left:0!important;background:transparent}
- .view-mobile-list .mock-table .mock-work-number{position:static;display:inline}
  .view-mobile-list .mock-table .dates,.view-mobile-list #gwrap .facade-date-stack{grid-column:1}
  .view-mobile-list :is(.mock-table,#gwrap) :is(.date-base,.date-current>b){display:none}
  .view-mobile-list #gwrap .row{height:auto;min-height:0;display:block}
@@ -58,6 +131,21 @@
  .view-mobile-list #gwrap .row .lab{width:auto;min-width:0}
  .view-mobile-list #gwrap .row .lab .t{overflow:visible}
  .view-mobile-list #gwrap .row .lab .n{white-space:normal}
- .view-mobile-list .mock-table .mock-name :is(.entry-title,strong){white-space:normal}
+ .shareable-view.view-mobile-list .mock-table .mock-name strong{white-space:normal;line-height:1.28}
+ .view-mobile-gantt{--lw:146px}
+ .view-mobile-gantt .mock-table col:not(:first-child):not(:last-child),.view-mobile-gantt .mock-table tr>:not(:first-child):not(:last-child){display:none}
+ .view-mobile-gantt .mock-table th:first-child{left:0;z-index:28}
+ .view-mobile-gantt .mock-table .mock-name{position:sticky!important;left:0;padding:4px 6px!important}
+ .view-mobile-gantt .mock-table .mock-name strong{white-space:normal;line-height:1.2}
+ .view-mobile-gantt .mock-table .mock-name :is(small,.mock-work-number,.entry-add){display:none}
+ .view-mobile-gantt #gwrap :is(.lab,.chead)>:not(.t):not(.caret){display:none}
+ .view-mobile-gantt #gwrap :is(.lab,.chead) .t{min-width:0;flex:1;padding-inline:5px}
+ .view-mobile-gantt #gwrap .row .lab .s,.view-mobile-gantt #gwrap .row .entry-add{display:none}
+ :is(.view-mobile-list,.view-mobile-gantt) .batch-selecting .mock-table .mock-name{position:relative;padding-left:22px!important}
+ :is(.view-mobile-list,.view-mobile-gantt) .batch-selecting .mock-table .mock-name .mock-work-number,
+ :is(.view-mobile-list,.view-mobile-gantt) #gwrap.batch-selecting .row .lab .facade-work-number{display:flex!important;position:absolute;inset:5px auto auto 0;width:18px;height:20px;align-items:center;justify-content:center;border:0}
+ :is(.view-mobile-list,.view-mobile-gantt) .batch-selecting :is(.mock-work-number,.facade-work-number) input{width:14px;min-width:0;height:14px;min-height:0;margin:0}
+ :is(.view-mobile-list,.view-mobile-gantt) #gwrap.batch-selecting .row .lab{position:relative;padding-left:22px}
+ .view-mobile-list .batch-selecting .mock-table .mock-name{position:relative!important}
 }
-@media print{.view-navigation,.view-summary,.view-share,.view-more,.view-filters,.mobile-view-modes{display:none!important}}
+@media print{.view-navigation,.view-summary,.view-share,.view-more,.view-filters,.view-filters-inline,.view-filters-modal,.view-metrics,.mobile-view-modes{display:none!important}}

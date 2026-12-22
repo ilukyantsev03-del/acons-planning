@@ -2,7 +2,7 @@
 (function(root){
 const fields=['rowMode','groupFilter','search','lookAhead','hideDone','includeOverdue','compact','nameWidth',
  'rangeStart','rangeEnd','periodOnly','showLinks','startReminderOnly','calendarFacts','contractorColumn','quantityColumns',
- 'fCat','fStage','fType','fCon','fSearch','fSort','fCrit','showPlannedRate','showActualRate',
+ 'fCat','fStage','fType','fCon','fSearch','fSort','fCrit','showPlannedRate','showActualRate','liftsMilestones',
  'facadeRangeStart','facadeRangeEnd','facadePeriodOnly','statusDate'];
 const cutFields=['a','b','changes','adjusted','comment'];
 const tag='view=';
@@ -55,12 +55,31 @@ async function copy(url,label,status){
  }
 }
 function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,applyExtra,activate,render}){
- const filters=document.createElement('dialog');
+ const modal=document.createElement('dialog');
+ modal.className='view-filters-modal';
+ modal.setAttribute('aria-labelledby','viewFilterTitle');
+ const inline=document.createElement('section');
+ inline.className='view-filters-inline';
+ inline.hidden=true;
+ const filters=document.createElement('div');
  filters.className='view-filters';
- filters.setAttribute('aria-labelledby','viewFilterTitle');
- filters.innerHTML='<header><h2 id="viewFilterTitle">Фильтры</h2><button class="btn" type="button" aria-label="Закрыть фильтры">×</button></header><div class="view-filter-content"></div><footer><button class="btn dark" type="button">Применить</button></footer>';
- host.append(filters);
+ filters.id='scheduleViewPanel';
+ filters.innerHTML=`<header><h2 id="viewFilterTitle">Фильтры</h2><button class="btn view-filter-close" type="button" aria-label="Закрыть панель">×</button></header>
+  <div class="view-filter-content">
+   <div class="view-filter-grid">
+    <section><h3>Объект</h3><div data-fields="object"></div></section>
+    <section><h3>Работы</h3><div data-fields="work"></div></section>
+    <section><h3>Период</h3><div data-fields="period"><div class="view-dates"></div></div></section>
+   </div>
+   <div class="view-display-controls"></div>
+  </div>
+  <footer><button class="btn view-reset" type="button">Сбросить фильтры</button><button class="btn dark view-apply" type="button">Применить</button></footer>`;
+ inline.append(filters);
+ host.append(modal);
  const content=filters.querySelector('.view-filter-content');
+ const grid=filters.querySelector('.view-filter-grid');
+ const display=filters.querySelector('.view-display-controls');
+ const dates=grid.querySelector('.view-dates');
  const titlebar=host.querySelector('.titlebar'),access=host.querySelector('.accessbar');
  const navigation=document.createElement('nav');
  navigation.className='view-navigation';
@@ -69,8 +88,18 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
  titlebar.after(navigation);
  const summary=document.createElement('div');
  summary.className='view-summary';
- summary.innerHTML='<span></span><button class="btn" type="button">Фильтры</button>';
+ summary.innerHTML='<span class="view-selection"></span><div class="view-quick"></div><button class="btn view-filter-toggle" type="button" aria-controls="scheduleViewPanel" aria-expanded="false">Фильтры</button><button class="btn view-display-toggle" type="button" aria-controls="scheduleViewPanel" aria-expanded="false">Вид</button>';
  navigation.after(summary);
+ summary.after(inline);
+ const quick=summary.querySelector('.view-quick');
+ const filterButton=summary.querySelector('.view-filter-toggle');
+ const displayButton=summary.querySelector('.view-display-toggle');
+ const quickPeriod=document.createElement('details');
+ quickPeriod.className='view-quick-period';
+ quickPeriod.innerHTML='<summary class="btn"></summary><div class="view-menu"></div>';
+ const metricBar=document.createElement('div');
+ metricBar.className='view-metrics';
+ inline.after(metricBar);
  const share=document.createElement('details');
  share.className='view-share';
  share.innerHTML='<summary class="btn dark">Поделиться</summary><div class="view-menu"><label>Подпись ссылки <input type="text" maxlength="160"></label><button class="btn" type="button" data-copy="url">Скопировать ссылку</button><button class="btn" type="button" data-copy="label">Скопировать с подписью</button><input class="share-fallback" aria-label="Ссылка на текущий вид" readonly hidden><p role="status"></p></div>';
@@ -81,20 +110,104 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
  for(const el of titlebar.querySelectorAll(':scope > button'))actions.append(el);
  if(access)actions.append(access);
  titlebar.append(share,more);
- for(const el of titlebar.querySelectorAll(':scope > .today'))content.append(el);
- content.append(...['finishingFilters','mainFilterRow','calendarControlRow','moreControls','criticalToolbar','facadePeriodNotice','cutNotice'].map(byId).filter(Boolean));
- for(const el of host.querySelectorAll(':scope > .controls,:scope > .mock-toolbar,:scope > #ctl'))content.append(el);
- if(cuts?.panel)content.prepend(cuts.panel);
+ for(const el of titlebar.querySelectorAll(':scope > .today'))display.append(el);
+ display.append(...['mainFilterRow','calendarControlRow','moreControls','criticalToolbar'].map(byId).filter(Boolean));
+ for(const el of host.querySelectorAll(':scope > .controls,:scope > .mock-toolbar,:scope > #ctl'))display.append(el);
+ if(cuts?.panel)display.prepend(cuts.panel);
+ for(const id of ['facadePeriodNotice','cutNotice']){
+  const notice=byId(id);
+  if(notice)grid.querySelector('[data-fields="period"]').append(notice);
+ }
  const mobileModes=document.createElement('div');
  mobileModes.className='seg mobile-view-modes';
  mobileModes.innerHTML='<button type="button" data-mobile-mode="list">Список</button><button type="button" data-mobile-mode="gantt">Гант</button>';
- summary.before(mobileModes);
+ metricBar.after(mobileModes);
  const mql=root.matchMedia('(max-width: 760px)');
- let mobileMode='list',applied=false,active=false;
+ const wide=root.matchMedia('(min-width: 1500px)');
+ const dateIds=facade?['facadeRangeStart','facadeRangeEnd']:['rangeStart','rangeEnd'];
+ const groups={
+  object:['fin-building','combined-building','buildings','fin-block','fin-floor','combined-direction','combined-reservoir','liftGroups','fStage','groupFilter'],
+  work:['fin-contractor','contractors','fin-category','fin-type','names','fType','fCat',facade?'fSearch':'search','hideDone','startReminderOnly'],
+  period:[...dateIds,'lookAhead','periodOnly','facadePeriodOnly','includeOverdue']
+ };
+ const resetIds=Object.values(groups).flat().filter(id=>byId(id));
+ let mobileMode='list',applied=false,active=false,mode='',defaults={};
+ function control(key){
+  return byId(key)||host.querySelector(`[data-key="${key}"]`);
+ }
+ function wrapper(el){
+  return el?.parentElement?.tagName==='LABEL'?el.parentElement:el;
+ }
+ function place(target,items){
+  const nodes=items.filter(Boolean);
+  for(let i=0;i<nodes.length;i++){
+   if(target.children[i]!==nodes[i])target.insertBefore(nodes[i],target.children[i]||null);
+  }
+ }
+ function arrange(){
+  const showQuick=wide.matches&&mode!=='filters'&&!cuts?.active;
+  const preferred=keys=>keys.map(control).find(el=>el&&!el.hidden);
+  const primary=[
+   preferred(['fin-building','combined-building','buildings',facade?'fStage':'groupFilter','combined-direction']),
+   control('fin-block'),control('fin-floor'),
+   preferred(['fin-contractor','contractors'])
+  ].map(wrapper);
+  for(const picker of primary.filter(el=>el?.classList.contains('multi-filter'))){
+   if(!picker.querySelector('.view-picker-options')){
+    const options=document.createElement('div');
+    options.className='view-picker-options';
+    options.append(...[...picker.children].filter(el=>el.tagName!=='SUMMARY'));
+    picker.append(options);
+   }
+   const selected=[...picker.querySelectorAll('.multi-options input:checked')].map(el=>el.parentElement.textContent.trim());
+   const label=picker.firstElementChild;
+   const caption=selected.length===1?selected[0]:label.textContent;
+   label.dataset.caption=caption;
+   label.title=caption;
+  }
+  const search=control(facade?'fSearch':'search');
+  if(showQuick)place(quick,[...primary,quickPeriod,search]);
+
+  for(const [group,keys] of Object.entries(groups)){
+   const items=keys.filter(key=>!dateIds.includes(key)).map(key=>wrapper(control(key)))
+    .filter(el=>el&&(!showQuick||!primary.includes(el)&&el!==search));
+   const target=grid.querySelector(`[data-fields="${group}"]`);
+   place(target,group==='period'?[dates,...items]:items);
+  }
+  place(showQuick?quickPeriod.querySelector('.view-menu'):dates,dateIds.map(id=>wrapper(byId(id))));
+  if(!showQuick&&quickPeriod.parentElement===quick)quickPeriod.remove();
+  const holiday=display.querySelector('.holiday-reference');
+  if(holiday)dates.after(holiday);
+  host.classList.toggle('view-wide-controls',showQuick);
+  const caption=showQuick?'Ещё фильтры':'Фильтры';
+  if(filterButton.textContent!==caption)filterButton.textContent=caption;
+ }
+ function showPanel(next){
+  mode=next;
+  grid.hidden=mode!=='filters';
+  display.hidden=mode!=='display';
+  filters.querySelector('h2').textContent=mode==='display'?'Настройки вида':'Фильтры';
+  filters.querySelector('.view-reset').hidden=mode!=='filters';
+  filterButton.setAttribute('aria-expanded',String(mode==='filters'));
+  displayButton.setAttribute('aria-expanded',String(mode==='display'));
+  if(mql.matches){
+   inline.hidden=true;
+   if(filters.parentElement!==modal)modal.append(filters);
+   if(mode&&!modal.open)modal.showModal();
+   if(!mode&&modal.open)modal.close();
+  }else{
+   if(modal.open)modal.close();
+   if(filters.parentElement!==inline)inline.append(filters);
+   inline.hidden=!mode;
+  }
+  for(const item of host.querySelectorAll('.view-quick details[open],.view-filter-grid .multi-filter[open]'))item.open=false;
+  arrange();
+ }
  function reflectMobile(){
   const show=!!tabs.querySelector('[data-view="gantt"].on')&&!byId('calendarFacts')?.checked;
   mobileModes.hidden=!show;
   document.body.classList.toggle('view-mobile-list',mql.matches&&show&&mobileMode==='list');
+  document.body.classList.toggle('view-mobile-gantt',mql.matches&&show&&mobileMode==='gantt');
   for(const button of mobileModes.querySelectorAll('button')){
    const selected=button.dataset.mobileMode===mobileMode;
    button.classList.toggle('on',selected);button.setAttribute('aria-pressed',String(selected));
@@ -121,6 +234,10 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
   const display=[label,period].filter(Boolean).join(' · ');
   summary.firstElementChild.textContent=display||'Весь график';
   summary.firstElementChild.title=display;
+  const periodLabel=quickPeriod.firstElementChild;
+  periodLabel.textContent=period||'Период';
+  periodLabel.setAttribute('aria-label',period?'Период '+period:'Период');
+  arrange();
   share.hidden=!active;
   reflectMobile();
   return label;
@@ -136,6 +253,7 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
   active=true;update();
   if(applied)return;
   applied=true;
+  defaults=Object.fromEntries(resetIds.map(id=>[id,read(byId(id))]));
   const data=decode(root.location.href,schedule());
   if(!data)return;
   if(isRecord(data.fields))for(const id of fields)write(byId(id),data.fields[id]);
@@ -154,10 +272,30 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
   await activate(data.tab,data.cut);
   update();
  }
- const close=()=>filters.close();
- filters.querySelector('header button').onclick=close;
- filters.querySelector('footer button').onclick=close;
- summary.querySelector('button').onclick=()=>filters.showModal();
+ const close=()=>showPanel('');
+ filters.querySelector('.view-filter-close').onclick=close;
+ filters.querySelector('.view-apply').onclick=close;
+ filters.querySelector('.view-reset').onclick=()=>{
+  root.GPR_WORKSPACE.clearFilters();
+  for(const [id,value] of Object.entries(defaults))write(byId(id),value);
+  applyExtra?.({...extra?.(),kpi:''});
+  render();update();
+ };
+ filterButton.onclick=()=>showPanel(mode==='filters'?'':'filters');
+ displayButton.onclick=()=>showPanel(mode==='display'?'':'display');
+ quick.addEventListener('toggle',event=>{
+  const selected=event.target;
+  if(selected.tagName==='DETAILS'&&selected.open){
+   for(const item of quick.querySelectorAll('details[open]'))if(item!==selected)item.open=false;
+  }
+ },true);
+ document.addEventListener('pointerdown',event=>{
+  if(!quick.contains(event.target))for(const item of quick.querySelectorAll('details[open]'))item.open=false;
+ });
+ modal.addEventListener('cancel',event=>{event.preventDefault();close();});
+ filters.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&!mql.matches){event.stopPropagation();close();}
+ });
  share.addEventListener('toggle',()=>{
   if(!share.open)return;
   more.open=false;
@@ -176,10 +314,13 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
   if(!mode)return;
   mobileMode=mode;reflectMobile();workspace.scrollLeft=0;render();
  };
- mql.addEventListener('change',()=>{reflectMobile();if(active)render();});
+ mql.addEventListener('change',()=>{showPanel(mode);reflectMobile();if(active)render();});
+ wide.addEventListener('change',arrange);
  for(const type of ['change','input','click'])host.addEventListener(type,()=>requestAnimationFrame(update));
  new MutationObserver(update).observe(tabs,{subtree:true,attributes:true,attributeFilter:['class']});
+ new MutationObserver(arrange).observe(host,{childList:true,subtree:true});
  document.body.classList.add('shareable-view');
+ showPanel('');
  update();
  return {ready,update};
 }
