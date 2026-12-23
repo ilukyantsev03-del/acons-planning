@@ -318,10 +318,8 @@
 .report-combined .report-level-0 .report-name b{text-transform:uppercase}
 .report-combined .report-table .cut-comment{color:#526274;line-height:1.25}
 .report-combined .report-table .cut-date-range{text-align:center;white-space:normal;font-variant-numeric:tabular-nums}
-.report-combined .report-table .cut-number.bad,
-.report-combined .report-table .report-shift.report-late{background:#fff0ee!important;color:#b42318!important;font-weight:700}
-.report-combined .report-table .cut-number.good,
-.report-combined .report-table .report-shift.report-early{background:#edf8f0!important;color:#176b3a!important;font-weight:700}
+.report-combined .report-table .cut-number.bad{background:#fff0ee!important;color:#b42318!important;font-weight:700}
+.report-combined .report-table .cut-number.good{background:#edf8f0!important;color:#176b3a!important;font-weight:700}
 .report-combined .report-table .cut-status{font-size:inherit;background:none;padding:0;border:0}
 .report-combined .cut-status>i{display:none}
 .report-combined footer{font-size:6.5pt;line-height:1.2;margin-top:1.5mm}
@@ -467,20 +465,6 @@
 #printRoot .report-page[data-start] .report-table tbody .report-group-primary>td.report-grid {
  background:#e1e6eb!important;
 }
-#printRoot .report-page[data-start].report-readable-mockup .report-table tbody td.report-shift {
- background:#eef1f4!important;
- color:#27394b;
-}
-#printRoot .report-page[data-start].report-readable-mockup .report-table tbody td.report-shift.report-late {
- background:#fff0ee!important;
- color:#b42318!important;
- font-weight:700;
-}
-#printRoot .report-page[data-start].report-readable-mockup .report-table tbody td.report-shift.report-early {
- background:#ecf8ef!important;
- color:#176b3a!important;
- font-weight:700;
-}
 #printRoot .report-page[data-start] .report-table tbody .report-group-primary>.report-name>b {
  color:inherit;
  font-weight:700;
@@ -498,6 +482,21 @@
 }
 #printRoot .report-page[data-start] .report-table tbody .report-group-nested .report-name {
  padding-left:3mm;
+}
+
+#printRoot .report-page .report-table tbody td.report-shift:not(:empty) {
+ background:#eef1f4!important;
+ color:#27394b;
+}
+#printRoot .report-page .report-table tbody td.report-shift.report-late {
+ background:#fff0ee!important;
+ color:#b42318!important;
+ font-weight:700;
+}
+#printRoot .report-page .report-table tbody td.report-shift.report-early {
+ background:#ecf8ef!important;
+ color:#176b3a!important;
+ font-weight:700;
 }
 
 /* Keep print values inside their columns when the chosen fields leave less space. */
