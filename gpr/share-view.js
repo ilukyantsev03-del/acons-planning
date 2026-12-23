@@ -132,6 +132,15 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
  metricBar.after(mobileModes);
  const mql=root.matchMedia('(max-width: 760px)');
  const wide=root.matchMedia('(min-width: 1500px)');
+ const widthControl=byId('nameWidth')?.closest('label');
+ const widthHome=widthControl?.parentElement;
+ if(widthControl)widthControl.classList.add('view-name-width');
+ function showWidthControl(){
+  if(!widthControl)return;
+  if(mql.matches)widthHome.append(widthControl);
+  else displayButton.before(widthControl);
+ }
+ showWidthControl();
  const dateIds=facade?['facadeRangeStart','facadeRangeEnd']:['rangeStart','rangeEnd'];
  const groups={
   object:['fin-building','combined-building','buildings','fin-block','fin-floor','combined-direction','combined-reservoir','liftGroups','fStage','groupFilter'],
@@ -372,7 +381,7 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
   if(!mode)return;
   mobileMode=mode;reflectMobile();workspace.scrollLeft=0;render();
  };
- mql.addEventListener('change',()=>{showPanel(mode);reflectMobile();if(active)render();});
+ mql.addEventListener('change',()=>{showWidthControl();showPanel(mode);reflectMobile();if(active)render();});
  wide.addEventListener('change',arrange);
  for(const type of ['change','input','click'])host.addEventListener(type,()=>requestAnimationFrame(update));
  new MutationObserver(update).observe(tabs,{subtree:true,attributes:true,attributeFilter:['class']});

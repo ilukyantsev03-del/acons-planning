@@ -160,3 +160,10 @@
  .view-mobile-list .batch-selecting .mock-table .mock-name{position:relative!important}
 }
 @media print{.view-navigation,.view-summary,.view-share,.view-more,.view-filters,.view-filters-inline,.view-filters-modal,.view-metrics,.mobile-view-modes{display:none!important}}
+
+.view-summary .view-name-width{display:flex;flex:none;align-items:center;gap:6px;white-space:nowrap}
+.view-summary .view-name-width input{accent-color:var(--ink)}
+@media (min-width:761px) and (max-width:950px){
+ .view-summary .view-name-width input{width:64px!important}
+}
+[data-task-baseline-fields] .btn{margin:0 6px 6px 0}
