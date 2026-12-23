@@ -469,6 +469,9 @@
 #printRoot .report-page[data-start] .report-table tbody .report-group-primary>td.report-grid {
  background:#e1e6eb!important;
 }
+#printRoot .report-readable-mockup .report-table tbody .report-group-primary>td.report-shift:is(.report-late,.report-early) {
+ background:transparent!important;
+}
 #printRoot .report-page[data-start] .report-table tbody .report-group-primary>.report-name>b {
  color:inherit;
  font-weight:700;
