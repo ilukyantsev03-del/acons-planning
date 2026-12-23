@@ -1,6 +1,9 @@
 .shareable-view .titlebar{flex-wrap:nowrap;align-items:center}
-.shareable-view .titlebar h1{flex:1 1 auto;min-width:0;margin:0;font-size:clamp(16px,2.4vw,21px)}
+.shareable-view .titlebar h1{flex:0 1 auto;min-width:0;margin:0;font-size:clamp(16px,2.4vw,21px)}
 .shareable-view .titlebar>.spacer{display:none}
+.view-schedule-switch{display:flex;align-items:center;gap:6px;min-width:0;flex:0 1 300px;color:var(--muted);font-size:12px}
+.view-schedule-switch select{flex:1;min-width:0;max-width:100%;text-overflow:ellipsis}
+.view-share,.titlebar:not(:has(.view-share:not([hidden]))) .view-more{margin-left:auto}
 .view-navigation,.view-summary{display:flex;align-items:center;gap:8px;margin-top:5px}
 .view-navigation{flex-wrap:wrap}
 .view-summary{padding:4px 0;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
@@ -9,14 +12,15 @@
 .view-share,.view-more{position:relative;flex:none}
 .view-share>summary,.view-more>summary{display:block;cursor:pointer;list-style:none;white-space:nowrap}
 .view-share>summary::-webkit-details-marker,.view-more>summary::-webkit-details-marker{display:none}
-.view-menu{z-index:45;position:absolute;right:0;top:calc(100% + 4px);width:min(310px,85vw);padding:10px;display:grid;gap:7px;box-sizing:border-box;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;box-shadow:0 12px 30px #0003}
+.view-menu{z-index:45;position:fixed;overflow:auto;width:min(310px,calc(100vw - 16px));padding:10px;display:grid;gap:7px;box-sizing:border-box;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;box-shadow:0 12px 30px #0003}
 .view-menu label{display:grid;gap:5px;font-size:13px}
 .view-menu input:not([type=checkbox]){width:100%;padding:6px;box-sizing:border-box}
 .view-menu p:empty{display:none}
 .view-menu p{font-size:12px;margin:0;color:var(--muted)}
 .view-menu .accessbar{display:grid;gap:7px;margin:0;padding:7px 0 0;border-top:1px solid var(--line)}
-.view-menu .accessbar select{width:100%;max-width:100%}
 .view-menu .accessbar .spacer{display:none}
+.view-menu .accessbar label{display:flex;align-items:center}
+.shareable-view :is(#workspace,#gwrap){isolation:isolate}
 /* Work controls stay close to the timeline; filtering has its own layout. */
 .shareable-view .top,.shareable-view .mock-top{position:relative;z-index:10;padding:10px 14px 8px;overflow:visible}
 .shareable-view .titlebar{padding-bottom:4px}
@@ -33,8 +37,10 @@
 .view-quick-period{position:relative;flex:none}
 .view-quick-period>summary{list-style:none}
 .view-quick-period>summary::-webkit-details-marker{display:none}
-.view-quick-period .view-menu{width:max-content;max-width:90vw}
-.view-quick-period .view-menu input{max-width:143px}
+.view-period-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.shareable-view :is(.top,.mock-top) .view-period-fields input[type=date]{width:100%;min-width:0;max-width:none}
+.view-period-form button{justify-self:end}
+@media(max-width:350px){.view-period-fields{grid-template-columns:1fr}}
 .view-quick .multi-filter[open]{z-index:48}
 .view-quick .multi-filter>summary[data-caption]{font-size:0}
 .view-quick .multi-filter>summary[data-caption]::after{content:attr(data-caption);font-size:13px}
@@ -86,7 +92,12 @@
  body.shareable-view{display:flex;flex-direction:column}
  .shareable-view .top,.shareable-view .mock-top{position:relative;z-index:10;max-height:none;flex:none}
  .shareable-view .titlebar h1{flex:1 1 auto;overflow:hidden;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
- .shareable-view .view-share .view-menu{right:-48px}
+ .shareable-view .titlebar{display:grid;grid-template-columns:minmax(0,1fr) max-content max-content}
+ .shareable-view .titlebar h1{grid-column:1;grid-row:1}
+ .shareable-view .titlebar .view-share{grid-column:2;grid-row:1}
+ .shareable-view .titlebar .view-more{grid-column:3;grid-row:1}
+ .view-schedule-switch{grid-column:1/-1;grid-row:2}
+ .view-schedule-switch select{width:100%}
  .shareable-view .view-navigation,.shareable-view .view-navigation .seg{flex-wrap:nowrap;white-space:nowrap}
  .shareable-view .view-navigation{overflow:auto;scrollbar-width:thin}
  .shareable-view .view-navigation .seg button{flex:none;padding-inline:6px;font-size:12px}

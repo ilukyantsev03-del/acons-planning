@@ -96,7 +96,10 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
  const displayButton=summary.querySelector('.view-display-toggle');
  const quickPeriod=document.createElement('details');
  quickPeriod.className='view-quick-period';
- quickPeriod.innerHTML='<summary class="btn"></summary><div class="view-menu"></div>';
+ quickPeriod.innerHTML=`<summary class="btn"></summary><form class="view-menu view-period-form">
+  <div class="view-period-fields"><label>С <input type="date" name="start" min="1900-01-01" max="2200-12-31" required></label>
+  <label>По <input type="date" name="end" min="1900-01-01" max="2200-12-31" required></label></div>
+  <button class="btn dark" type="submit">Применить</button></form>`;
  const metricBar=document.createElement('div');
  metricBar.className='view-metrics';
  inline.after(metricBar);
@@ -108,6 +111,11 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
  more.innerHTML='<summary class="btn">Ещё</summary><div class="view-menu"></div>';
  const actions=more.querySelector('.view-menu');
  for(const el of titlebar.querySelectorAll(':scope > button'))actions.append(el);
+ const switcher=byId('scheduleSelect')?.closest('label');
+ if(switcher){
+  switcher.classList.add('view-schedule-switch');
+  titlebar.querySelector('h1').after(switcher);
+ }
  if(access)actions.append(access);
  titlebar.append(share,more);
  for(const el of titlebar.querySelectorAll(':scope > .today'))display.append(el);
@@ -174,7 +182,7 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
    const target=grid.querySelector(`[data-fields="${group}"]`);
    place(target,group==='period'?[dates,...items]:items);
   }
-  place(showQuick?quickPeriod.querySelector('.view-menu'):dates,dateIds.map(id=>wrapper(byId(id))));
+  place(dates,dateIds.map(id=>wrapper(byId(id))));
   if(!showQuick&&quickPeriod.parentElement===quick)quickPeriod.remove();
   const holiday=display.querySelector('.holiday-reference');
   if(holiday)dates.after(holiday);
@@ -272,6 +280,47 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
   await activate(data.tab,data.cut);
   update();
  }
+ const periodForm=quickPeriod.querySelector('form');
+ const periodInputs=[periodForm.elements.start,periodForm.elements.end];
+ const popups=[quickPeriod,share,more];
+ function positionMenu(popup){
+  const menu=popup.querySelector('.view-menu');
+  const anchor=popup.firstElementChild.getBoundingClientRect();
+  const gap=8,viewportWidth=document.documentElement.clientWidth;
+  const left=Math.max(gap,Math.min(anchor.right-menu.offsetWidth,viewportWidth-menu.offsetWidth-gap));
+  const below=root.innerHeight-anchor.bottom-2*gap,above=anchor.top-2*gap;
+  const openAbove=below<menu.scrollHeight&&above>below;
+  const height=Math.max(0,openAbove?above:below);
+  menu.style.left=left+'px';
+  menu.style.maxHeight=height+'px';
+  menu.style.top=(openAbove?anchor.top-gap-Math.min(menu.offsetHeight,height):anchor.bottom+gap)+'px';
+ }
+ for(const popup of popups)popup.addEventListener('toggle',()=>{
+  if(!popup.open)return;
+  for(const other of popups)if(other!==popup)other.open=false;
+  positionMenu(popup);
+ });
+ root.addEventListener('resize',()=>{for(const popup of popups)if(popup.open)positionMenu(popup);});
+ quickPeriod.addEventListener('toggle',()=>{
+  if(!quickPeriod.open)return;
+  periodInputs.forEach((input,index)=>{input.value=byId(dateIds[index]).value;input.setCustomValidity('');});
+ });
+ periodForm.oninput=()=>periodInputs[1].setCustomValidity('');
+ periodForm.onsubmit=event=>{
+  event.preventDefault();
+  const [start,end]=periodInputs.map(input=>input.value);
+  const duration=(Date.parse(end)-Date.parse(start))/86400000;
+  if(duration<0||duration>=730){
+   periodInputs[1].setCustomValidity(duration<0?'Укажите окончание не раньше начала.':'Выберите период не более 730 дней.');
+   periodInputs[1].reportValidity();
+   return;
+  }
+  byId(dateIds[0]).value=start;
+  byId(dateIds[1]).value=end;
+  byId(dateIds[1]).dispatchEvent(new Event('change',{bubbles:true}));
+  quickPeriod.open=false;
+  quickPeriod.firstElementChild.focus();
+ };
  const close=()=>showPanel('');
  filters.querySelector('.view-filter-close').onclick=close;
  filters.querySelector('.view-apply').onclick=close;
@@ -291,6 +340,15 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
  },true);
  document.addEventListener('pointerdown',event=>{
   if(!quick.contains(event.target))for(const item of quick.querySelectorAll('details[open]'))item.open=false;
+  for(const popup of popups)if(popup.open&&!popup.contains(event.target))popup.open=false;
+ });
+ document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape')return;
+  const popup=popups.find(item=>item.open);
+  if(!popup)return;
+  event.preventDefault();
+  popup.open=false;
+  popup.firstElementChild.focus();
  });
  modal.addEventListener('cancel',event=>{event.preventDefault();close();});
  filters.addEventListener('keydown',event=>{
