@@ -11,6 +11,7 @@
 .view-summary{padding:4px 0;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
 .view-summary span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .view-summary button{flex:none}
+.view-summary-actions{display:flex;align-items:center;gap:6px;min-width:0}
 .view-share,.view-more{position:relative;flex:none}
 .view-share>summary,.view-more>summary{display:block;cursor:pointer;list-style:none;white-space:nowrap}
 .view-share>summary::-webkit-details-marker,.view-more>summary::-webkit-details-marker{display:none}
@@ -47,7 +48,7 @@
 .view-quick .multi-filter>summary[data-caption]{font-size:0}
 .view-quick .multi-filter>summary[data-caption]::after{content:attr(data-caption);font-size:13px}
 .view-picker-options{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:6px;padding:7px 0}
-.view-quick .view-picker-options{position:absolute;top:calc(100% + 4px);left:0;width:280px;padding:8px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:var(--surface);box-shadow:0 12px 30px #0003}
+.view-quick .view-picker-options{position:fixed;left:8px;width:min(280px,calc(100vw - 16px));overflow:auto;padding:8px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:var(--surface);box-shadow:0 12px 30px #0003}
 .view-picker-options>input{width:100%;min-width:0;box-sizing:border-box}
 .view-picker-options .multi-options,.view-quick .multi-filter[open] .view-picker-options .multi-options{position:static;grid-column:1/-1;min-width:0;max-width:none;max-height:min(240px,45vh);padding:0;border:0;box-shadow:none;overflow:auto}
 .shareable-view #finishingFilters:empty{display:none}
@@ -105,6 +106,12 @@
  .shareable-view .view-navigation,.shareable-view .view-navigation .seg{flex-wrap:nowrap;white-space:nowrap}
  .shareable-view .view-navigation{overflow:auto;scrollbar-width:thin}
  .shareable-view .view-navigation .seg button{flex:none;padding-inline:6px;font-size:12px}
+ .shareable-view .view-summary{display:grid;grid-template-columns:minmax(0,1fr)}
+ .view-wide-controls .view-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .view-quick>:only-child{grid-column:1/-1}
+ .view-quick>.multi-filter{width:100%;max-width:none}
+ .view-quick>select{width:100%;max-width:none}
+ .view-summary-actions>.view-quick-period{margin-inline-end:auto}
  .shareable-view .mobile-view-modes:not([hidden]){display:flex;margin-top:5px}
  .mobile-view-modes button{flex:1}
  .shareable-view .top,.shareable-view .mock-top{padding:7px 8px 6px}

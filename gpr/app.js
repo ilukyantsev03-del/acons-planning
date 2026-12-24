@@ -530,9 +530,10 @@ $('bCollapse').onclick=()=>{if(cuts.active){cuts.toggleGroups();return;}
   else { groups(filtered(false)).forEach(g=>{if(g.label!==null)ui.collapsed.add(g.key)}) }
   render();
 };
-$('bReset').onclick=()=>{Object.assign(ui,{cat:'',stage:'',type:'',con:'',q:'',kpi:''});W.clearFilters();$('fSearch').value='';$('facadeRangeStart').value='';$('facadeRangeEnd').value='';$('facadePeriodOnly').checked=false;$('facadePeriodNotice').textContent='';render()};
+const defaultFacadeDates=window.GPR_SHARE_VIEW.defaultPeriod(isoOf(TODAY));
+$('bReset').onclick=()=>{Object.assign(ui,{cat:'',stage:'',type:'',con:'',q:'',kpi:''});W.clearFilters();$('fSearch').value='';$('lookAhead').value='';[$('facadeRangeStart').value,$('facadeRangeEnd').value]=defaultFacadeDates;$('facadePeriodOnly').checked=false;$('facadePeriodNotice').textContent='';render()};
 $('statusDate').value=isoOf(TODAY);
-$('facadeRangeStart').value=isoOf(TODAY-14);
+[$('facadeRangeStart').value,$('facadeRangeEnd').value]=defaultFacadeDates;
 $('statusDate').onchange=e=>{if(e.target.value){TODAY=dn(e.target.value);render();scrollToday()}};
 function scrollToday(){const target=X(TODAY)-gw.clientWidth*0.3;gw.scrollLeft=Math.max(0,target)}
 

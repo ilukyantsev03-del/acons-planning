@@ -9,6 +9,12 @@ const tag='view=';
 const isRecord=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const byId=id=>document.getElementById(id);
 const read=el=>el?.type==='checkbox'?el.checked:el?.value;
+function defaultPeriod(day){
+ const date=new Date(day+'T00:00:00Z');
+ const end=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+2,0));
+ date.setUTCDate(date.getUTCDate()-14);
+ return [date,end].map(value=>value.toISOString().slice(0,10));
+}
 function write(el,value){
  if(!el)return;
  if(el.type==='checkbox'){if(typeof value==='boolean')el.checked=value;return;}
@@ -88,10 +94,11 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
  titlebar.after(navigation);
  const summary=document.createElement('div');
  summary.className='view-summary';
- summary.innerHTML='<span class="view-selection"></span><div class="view-quick"></div><button class="btn view-filter-toggle" type="button" aria-controls="scheduleViewPanel" aria-expanded="false">Фильтры</button><button class="btn view-display-toggle" type="button" aria-controls="scheduleViewPanel" aria-expanded="false">Вид</button>';
+ summary.innerHTML='<span class="view-selection"></span><div class="view-quick"></div><div class="view-summary-actions"><button class="btn view-filter-toggle" type="button" aria-controls="scheduleViewPanel" aria-expanded="false">Фильтры</button><button class="btn view-display-toggle" type="button" aria-controls="scheduleViewPanel" aria-expanded="false">Вид</button></div>';
  navigation.after(summary);
  summary.after(inline);
  const quick=summary.querySelector('.view-quick');
+ const summaryActions=summary.querySelector('.view-summary-actions');
  const filterButton=summary.querySelector('.view-filter-toggle');
  const displayButton=summary.querySelector('.view-display-toggle');
  const quickPeriod=document.createElement('details');
@@ -150,9 +157,10 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
   period:[...dateIds,'lookAhead','periodOnly','facadePeriodOnly','includeOverdue']
  };
  const resetIds=Object.values(groups).flat().filter(id=>byId(id));
- let mobileMode='list',applied=false,active=false,mode='',defaults={};
+ let mobileMode='list',applied=false,active=false,mode='',defaults={},selectionCount=0;
  function control(key){
-  return byId(key)||host.querySelector(`[data-key="${key}"]`);
+  const field=byId(key);
+  return host.querySelector(`[data-key="${key}"]`)||(host.contains(field)?field:null);
  }
  function wrapper(el){
   return el?.parentElement?.tagName==='LABEL'?el.parentElement:el;
@@ -164,13 +172,11 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
   }
  }
  function arrange(){
-  const showQuick=wide.matches&&mode!=='filters'&&!cuts?.active;
-  const preferred=keys=>keys.map(control).find(el=>el&&!el.hidden);
-  const primary=[
-   preferred(['fin-building','combined-building','buildings',facade?'fStage':'groupFilter','combined-direction']),
-   control('fin-block'),control('fin-floor'),
-   preferred(['fin-contractor','contractors'])
-  ].map(wrapper);
+  const showQuick=mode!=='filters'&&!cuts?.active;
+  const compactSets=[['combined-direction','combined-building'],['fin-building','fin-block'],['buildings','liftGroups'],['fStage'],['groupFilter']];
+  const compact=compactSets.find(keys=>keys.some(key=>{const el=control(key);return el&&!el.hidden;}))||[];
+  const moreKeys=wide.matches?['fin-floor','fin-contractor','contractors']:[];
+  const primary=[...compact,...moreKeys].map(control).filter(el=>el&&!el.hidden).map(wrapper);
   for(const picker of primary.filter(el=>el?.classList.contains('multi-filter'))){
    if(!picker.querySelector('.view-picker-options')){
     const options=document.createElement('div');
@@ -180,12 +186,17 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
    }
    const selected=[...picker.querySelectorAll('.multi-options input:checked')].map(el=>el.parentElement.textContent.trim());
    const label=picker.firstElementChild;
-   const caption=selected.length===1?selected[0]:label.textContent;
+   const name=({'combined-direction':'Направление','combined-building':'Здание'})[picker.dataset.key];
+   const caption=name?`${name} · ${selected.length===1?selected[0]:selected.length||'все'}`:selected.length===1?selected[0]:label.textContent;
    label.dataset.caption=caption;
    label.title=caption;
+   label.setAttribute('aria-label',caption);
   }
-  const search=control(facade?'fSearch':'search');
-  if(showQuick)place(quick,[...primary,quickPeriod,search]);
+  const search=wide.matches?control(facade?'fSearch':'search'):null;
+  if(showQuick){
+   if(mql.matches&&quickPeriod.parentElement!==summaryActions)summaryActions.prepend(quickPeriod);
+   place(quick,[...primary,mql.matches?null:quickPeriod,search]);
+  }
 
   for(const [group,keys] of Object.entries(groups)){
    const items=keys.filter(key=>!dateIds.includes(key)).map(key=>wrapper(control(key)))
@@ -194,11 +205,11 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
    place(target,group==='period'?[dates,...items]:items);
   }
   place(dates,dateIds.map(id=>wrapper(byId(id))));
-  if(!showQuick&&quickPeriod.parentElement===quick)quickPeriod.remove();
+  if(!showQuick)quickPeriod.remove();
   const holiday=display.querySelector('.holiday-reference');
   if(holiday)dates.after(holiday);
   host.classList.toggle('view-wide-controls',showQuick);
-  const caption=showQuick?'Ещё фильтры':'Фильтры';
+  const caption=selectionCount?`Фильтры · ${selectionCount}`:'Фильтры';
   if(filterButton.textContent!==caption)filterButton.textContent=caption;
  }
  function showPanel(next){
@@ -248,6 +259,7 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
   if(byId('hideDone')?.checked)bits.push('Без завершённых');
   if(byId('startReminderOnly')?.checked)bits.push('Уточнить старт');
   const label=bits.join(' · ');
+  selectionCount=bits.length;
   const dates=cuts?.active?['a','b'].map(key=>cuts.el(key).value):[facade?'facadeRangeStart':'rangeStart',facade?'facadeRangeEnd':'rangeEnd'].map(id=>byId(id)?.value);
   const period=dates.every(Boolean)?dates.map(date=>date.slice(5).split('-').reverse().join('.')).join('–'):'';
   const display=[label,period].filter(Boolean).join(' · ');
@@ -294,8 +306,7 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
  const periodForm=quickPeriod.querySelector('form');
  const periodInputs=[periodForm.elements.start,periodForm.elements.end];
  const popups=[quickPeriod,share,more];
- function positionMenu(popup){
-  const menu=popup.querySelector('.view-menu');
+ function positionMenu(popup,menu=popup.querySelector('.view-menu')){
   const anchor=popup.firstElementChild.getBoundingClientRect();
   const gap=8,viewportWidth=document.documentElement.clientWidth;
   const left=Math.max(gap,Math.min(anchor.right-menu.offsetWidth,viewportWidth-menu.offsetWidth-gap));
@@ -312,8 +323,8 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
   positionMenu(popup);
  });
  root.addEventListener('resize',()=>{for(const popup of popups)if(popup.open)positionMenu(popup);});
- quickPeriod.addEventListener('toggle',()=>{
-  if(!quickPeriod.open)return;
+ quickPeriod.firstElementChild.addEventListener('click',()=>{
+  if(quickPeriod.open)return;
   periodInputs.forEach((input,index)=>{input.value=byId(dateIds[index]).value;input.setCustomValidity('');});
  });
  periodForm.oninput=()=>periodInputs[1].setCustomValidity('');
@@ -347,6 +358,8 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
   const selected=event.target;
   if(selected.tagName==='DETAILS'&&selected.open){
    for(const item of quick.querySelectorAll('details[open]'))if(item!==selected)item.open=false;
+   const menu=selected.querySelector('.view-picker-options');
+   if(menu)positionMenu(selected,menu);
   }
  },true);
  document.addEventListener('pointerdown',event=>{
@@ -393,6 +406,6 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
  update();
  return {ready,update};
 }
-root.GPR_SHARE_VIEW={mount,link,decode};
+root.GPR_SHARE_VIEW={mount,link,decode,defaultPeriod};
 if(typeof module!=='undefined')module.exports=root.GPR_SHARE_VIEW;
 })(typeof window==='undefined'?globalThis:window);

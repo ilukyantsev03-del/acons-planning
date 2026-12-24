@@ -51,13 +51,6 @@ async function load({duringSave=false}={}){if(busy&&!duringSave)return;if(dirty&
  const data={tasks:[],stages:[],settings:{}};versions=new Map;for(const r of rows){versions.set(r.kind+'/'+r.id,r.version);if(r.kind==='task')data.tasks.push(r.data);if(r.kind==='stage')data.stages.push(r.data);if(r.id==='settings'&&r.kind==='meta')data.settings=r.data;if(r.id==='revision'&&r.kind==='meta')revision=r.version;}
  if(!rows.length&&(isPrivate()||sid.startsWith('gpr-'))){lockPrivate();throw Error('Войдите под аккаунтом владельца: график закрыт на время интеграции и тестирования.');}
  if(data.settings.profile!=='mockup')throw Error('Этот график открывается в основном интерфейсе.');C.validate(data);live=data;
- if(!shown&&data.settings.flavor==='custom'){
-  const dates=data.tasks.flatMap(t=>[t.start,t.finish]).filter(Boolean).map(C.date).sort();
-  if(dates.length){
-   const from=C.time(dates[0]),to=Math.min(C.time(dates.at(-1)),from+729*C.DAY);
-   $('rangeStart').value=C.date(from);$('rangeEnd').value=C.date(to);
-  }
- }
  const auth=await client.auth.getSession();if(auth.error)throw auth.error;session=auth.data.session;owner=(await response(client.rpc('gpr_role',{p_schedule:sid})))==='owner';
  await Promise.all([listSchedules(),loadBaselines()]);$('title').textContent=data.settings.title;
  document.title=data.settings.title+' · ГПР';document.body.classList.toggle('mockup-profile',sid==='mockup-block2');document.body.classList.toggle('parking-profile',isParking());document.body.classList.toggle('lifts-profile',isLifts());document.body.classList.remove('private-locked');setupFlavor();$('views').querySelector('[data-view="compare"]').textContent='Срез / динамика';await selectStates();cuts.invalidate();setAccess();await shareView.ready();}
@@ -597,7 +590,8 @@ client.auth.onAuthStateChange?.(event=>{
 });
 window.addEventListener('beforeunload',e=>{if(dirty||busy){e.preventDefault();e.returnValue='';}});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&draft)closeEditor();});
 document.body.classList.add('compact-rows');$('compact').onchange=()=>{document.body.classList.toggle('compact-rows',$('compact').checked);scheduleLinks();};$('nameWidth').oninput=()=>{document.documentElement.style.setProperty('--name-width',$('nameWidth').value+'px');render();};$('lookAhead').onchange=()=>{$('rowMode').disabled=false;if($('lookAhead').value){collapsed.clear();$('rangeStart').value=$('reportDate').value;$('rangeEnd').value=C.date(C.time($('reportDate').value)+(+$('lookAhead').value-1)*C.DAY);}render();};
-$('reportDate').value=today;$('compareDate').value=C.date(C.time(today)-7*C.DAY);$('rangeStart').value=C.date(C.time(today)-14*C.DAY);$('rangeEnd').value=C.date(Date.UTC(+today.slice(0,4),+today.slice(5,7)+1,0));
+$('reportDate').value=today;$('compareDate').value=C.date(C.time(today)-7*C.DAY);
+[$('rangeStart').value,$('rangeEnd').value]=window.GPR_SHARE_VIEW.defaultPeriod(today);
 StartConfirmation.bind($('workspace'),{
  read:id=>{
   const task=live?.tasks.find(t=>t.id===id);
