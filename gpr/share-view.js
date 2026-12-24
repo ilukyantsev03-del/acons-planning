@@ -117,6 +117,8 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
   titlebar.querySelector('h1').after(switcher);
  }
  if(access)actions.append(access);
+ const undo=host.querySelector('[data-undo-last]');
+ if(undo){undo.classList.add('view-undo');titlebar.append(undo);}
  titlebar.append(share,more);
  for(const el of titlebar.querySelectorAll(':scope > .today'))display.append(el);
  display.append(...['mainFilterRow','calendarControlRow','moreControls','criticalToolbar'].map(byId).filter(Boolean));

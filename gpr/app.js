@@ -457,7 +457,7 @@ const inlineEdits=new window.GPR_INLINE_EDITS(gw,{
   }
   $('saveStatus').textContent='Сохранение…';
   try{
-   await store.save('task',id,task);
+   await saveFacadeTaskWithUndo(id,task);
    useData(store.snapshot());
    compute();
    cuts.cache.clear();
@@ -1111,22 +1111,26 @@ function updateAccess(){
   $('loginButton').hidden=!!session;$('logoutButton').hidden=!session;if(changed&&loaded.tasks)render();
 }
 function applyConfirmed(){useData(store.snapshot());cuts.invalidate();render();updateAccess();}
+async function saveFacadeTaskWithUndo(id,data){
+  const schedule=store.scheduleId,key=store.key('task',id),before=store.rows.get(key)?.data;
+  const saved=await store.save('task',id,data);
+  const equal=window.GPR_TASK_BATCH.sameData;
+  if(before&&!equal(before,saved.data))taskBatch.record('Правка «'+saved.data.name+'»',async()=>{
+    if(!equal(store.rows.get(key)?.data,saved.data))throw Error('Работа изменена после этого действия. Обновите график перед отменой.');
+    await store.save('task',id,before);
+    applyConfirmed();
+    if(draft?.id===id){draft=clone(tasks[id]);renderDrawer();}
+  },schedule);
+}
 function makeServerDb(){
   const kind=col=>col==='tasks'?'task':col==='stages'?'stage':'meta';
   const ref=(col,id)=>({id,
     set:async data=>{
       if(!canWrite)throw Error('Доступ только на просмотр.');
       $('saveStatus').textContent='Сохранение…';
-      const schedule=store.scheduleId,key=store.key(kind(col),id),before=store.rows.get(key)?.data;
       try{
-        const saved=await store.save(kind(col),id,clone(data));
-        const equal=window.GPR_TASK_BATCH.sameData;
-        if(col==='tasks'&&before&&!equal(before,saved.data))taskBatch.record('Правка «'+saved.data.name+'»',async()=>{
-          if(!equal(store.rows.get(key)?.data,saved.data))throw Error('Работа изменена после этого действия. Обновите график перед отменой.');
-          await store.save('task',id,before);
-          applyConfirmed();
-          if(draft?.id===id){draft=clone(tasks[id]);renderDrawer();}
-        },schedule);
+        if(col==='tasks')await saveFacadeTaskWithUndo(id,data);
+        else await store.save(kind(col),id,data);
         applyConfirmed();$('saveStatus').textContent='Сохранено';
       }catch(e){$('saveStatus').textContent='Не сохранено';throw e;}
     },

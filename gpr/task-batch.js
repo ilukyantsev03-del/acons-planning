@@ -16,7 +16,8 @@
   actions.className='batch-actions';
   actions.innerHTML='<button class="btn" type="button" data-all>Выбрать видимые</button> <button class="btn" type="button" data-delete></button>';
   const undo=document.createElement('button');
-  undo.type='button';undo.className='btn';undo.textContent='↶ Отменить действие';undo.hidden=true;
+  undo.type='button';undo.className='btn';undo.textContent='↶ Отменить';undo.hidden=true;
+  undo.dataset.undoLast='';undo.setAttribute('aria-label','Отменить последнее действие');
   const stackBySchedule=new Map();
   let undoPending=false;
   const stack=()=>stackBySchedule.get(o.id())||[];
@@ -24,7 +25,7 @@
    const entries=stack(),step=entries.at(-1);
    undo.hidden=!o.canSelect();
    undo.disabled=undoPending||!step;
-   undo.title=step?step.label+' · шагов: '+entries.length:'Нет действий для отмены';
+   undo.title=step?'Отменить последнее действие · '+step.label:'Нет действий для отмены';
   }
   function record(label,apply,schedule=o.id()){
    if(!schedule)return;

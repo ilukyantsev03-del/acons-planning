@@ -3,6 +3,8 @@
 .shareable-view .titlebar>.spacer{display:none}
 .view-schedule-switch{display:flex;align-items:center;gap:6px;min-width:0;flex:0 1 300px;color:var(--muted);font-size:12px}
 .view-schedule-switch select{flex:1;min-width:0;max-width:100%;text-overflow:ellipsis}
+.titlebar>.view-undo{flex:none}
+.titlebar>.view-undo[hidden]{display:none}
 .view-share,.titlebar:not(:has(.view-share:not([hidden]))) .view-more{margin-left:auto}
 .view-navigation,.view-summary{display:flex;align-items:center;gap:8px;margin-top:5px}
 .view-navigation{flex-wrap:wrap}
@@ -97,6 +99,8 @@
  .shareable-view .titlebar .view-share{grid-column:2;grid-row:1}
  .shareable-view .titlebar .view-more{grid-column:3;grid-row:1}
  .view-schedule-switch{grid-column:1/-1;grid-row:2}
+ .titlebar:has(>.view-undo:not([hidden])) .view-schedule-switch{grid-column:1/3}
+ .titlebar>.view-undo{grid-column:3;grid-row:2}
  .view-schedule-switch select{width:100%}
  .shareable-view .view-navigation,.shareable-view .view-navigation .seg{flex-wrap:nowrap;white-space:nowrap}
  .shareable-view .view-navigation{overflow:auto;scrollbar-width:thin}
