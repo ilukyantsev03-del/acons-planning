@@ -37,8 +37,14 @@ function link(url,data){
  result.hash=tag+encodeURIComponent(JSON.stringify({...data,v:1}));
  return result.href;
 }
-async function copy(url,label,status){
- if(label&&navigator.clipboard?.write&&root.ClipboardItem){
+function sheetsFormula(url,label){
+ const quote=value=>'"'+value.replaceAll('"','""')+'"';
+ const caption=label.replace(/[\t\r\n\u2028\u2029]+/g,' ').trim()||'График';
+ return `=HYPERLINK(${quote(url)};${quote(caption)})`;
+}
+async function copy(url,label,status,format){
+ const forSheets=format==='sheets';
+ if(format==='label'&&label&&navigator.clipboard?.write&&root.ClipboardItem){
   const anchor=document.createElement('a');
   anchor.textContent=label;
   anchor.href=url;
@@ -51,13 +57,15 @@ async function copy(url,label,status){
    return;
   }catch{}
  }
+ const text=forSheets?sheetsFormula(url,label):url;
  try{
-  await navigator.clipboard.writeText(url);
-  status.textContent=label?'Скопирована обычная ссылка':'Ссылка скопирована';
+  await navigator.clipboard.writeText(text);
+  status.textContent=forSheets?'Вставьте в ячейку Google Таблиц':label?'Скопирована обычная ссылка':'Ссылка скопирована';
  }catch{
   const input=status.parentElement.querySelector('.share-fallback');
-  input.hidden=false;input.value=url;input.select();
-  status.textContent='Скопируйте выделенную ссылку';
+  input.setAttribute('aria-label',forSheets?'Формула для Google Таблиц':'Ссылка на текущий вид');
+  input.hidden=false;input.value=text;input.select();
+  status.textContent=forSheets?'Скопируйте выделенную формулу и вставьте в ячейку':'Скопируйте выделенную ссылку';
  }
 }
 function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,applyExtra,activate,render}){
@@ -117,7 +125,7 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
  inline.after(metricBar);
  const share=document.createElement('details');
  share.className='view-share';
- share.innerHTML='<summary class="btn dark">Поделиться</summary><div class="view-menu"><label>Подпись ссылки <input type="text" maxlength="160"></label><button class="btn" type="button" data-copy="url">Скопировать ссылку</button><button class="btn" type="button" data-copy="label">Скопировать с подписью</button><input class="share-fallback" aria-label="Ссылка на текущий вид" readonly hidden><p role="status"></p></div>';
+ share.innerHTML='<summary class="btn dark">Поделиться</summary><div class="view-menu"><label>Подпись ссылки <input type="text" maxlength="160"></label><button class="btn" type="button" data-copy="url">Скопировать ссылку</button><button class="btn" type="button" data-copy="label">Скопировать с подписью</button><button class="btn" type="button" data-copy="sheets">Скопировать для Google Таблиц</button><input class="share-fallback" aria-label="Ссылка на текущий вид" readonly hidden><p role="status"></p></div>';
  const more=document.createElement('details');
  more.className='view-more';
  more.innerHTML='<summary class="btn">Ещё</summary><div class="view-menu"></div>';
@@ -393,8 +401,9 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
  more.addEventListener('toggle',()=>{if(more.open)share.open=false;});
  const status=share.querySelector('[role=status]');
  for(const button of share.querySelectorAll('[data-copy]'))button.onclick=()=>{
-  const text=button.dataset.copy==='label'?share.querySelector('label input').value.trim():'';
-  copy(link(root.location.href,snapshot()),text,status);
+  const format=button.dataset.copy;
+  const label=format==='url'?'':share.querySelector('label input').value.trim();
+  copy(link(root.location.href,snapshot()),format==='sheets'&&!label?title():label,status,format);
  };
  mobileModes.onclick=event=>{
   const mode=event.target.closest('button')?.dataset.mobileMode;
@@ -411,6 +420,6 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
  update();
  return {ready,update};
 }
-root.GPR_SHARE_VIEW={mount,link,decode,defaultPeriod};
+root.GPR_SHARE_VIEW={mount,link,decode,defaultPeriod,sheetsFormula};
 if(typeof module!=='undefined')module.exports=root.GPR_SHARE_VIEW;
 })(typeof window==='undefined'?globalThis:window);
