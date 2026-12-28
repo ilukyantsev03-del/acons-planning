@@ -24,3 +24,35 @@ test('Printed reservoir details move into the comment column and preserve existi
  assert.doesNotMatch(withoutComment,/>Комментарий</);
  assert.match(withoutComment,/<small>Ростверк<\/small>/);
 });
+
+test('Reservoir-only sheets label the area column and repeat groups after both reservoir breaks',()=>{
+ const areas=['левая половина','правая половина','ПС-1','Ростверк','ПС-2',''];
+ const source=['Верхний резервуар','Нижний резервуар'].flatMap((reservoir,group)=>
+  areas.map((part,index)=>work('rchv-'+group+'-'+index,'Инж.здания','РЧВ',
+   {name:'Работа '+index,reservoir,part,comment:index===1?'Комментарий по сроку':''})));
+ const options={...opts,mode:'dynamics',cutBodyBudgetMM:39,cutColumns:{section:true,comment:true}};
+ const pages=R.plan(source,options.start,options.end,'A4',61,'dynamics',0,options);
+ for(const reservoir of ['Верхний резервуар','Нижний резервуар']){
+  assert(pages.some(p=>p.rows.some(t=>t.name==='РЧВ · '+reservoir&&t.continued)));
+ }
+ assert.deepEqual(pages.flatMap(p=>p.rows.filter(t=>!t.summary).map(t=>t.id)),source.map(t=>t.id));
+ const html=R.html(pages,options);
+ assert.equal((html.match(/>Участок</g)||[]).length,pages.length);
+ assert.match(html,/РЧВ · Верхний резервуар · продолжение/);
+ assert.match(html,/РЧВ · Нижний резервуар · продолжение/);
+ assert.match(html,/data-cut-column="section"[^>]*>Левая половина<\/td><td[^>]+name"><b>Работа 0<\/b><\/td>/);
+ assert.match(html,/data-cut-column="section"[^>]*>—<\/td>/);
+ assert.match(html,/>Комментарий по сроку<\/td>/);
+ assert.doesNotMatch(html,/Правая половина · Комментарий по сроку|<small>правая половина<\/small>/);
+});
+test('Mixed snapshot preserves building section and work context outside reservoirs',()=>{
+ const reservoir=work('rv','Инж.здания','РЧВ',{reservoir:'Нижний резервуар',part:'ПС-1'});
+ const diesel=work('des','Инж.здания','ДЭС',{part:'ЭС',comment:'Комментарий ДЭС'});
+ const options={...opts,mode:'dynamics',cutColumns:{section:true,comment:true}};
+ const pages=R.plan([reservoir,diesel],options.start,options.end,'A3',61,'dynamics',0,options);
+ assert.equal(pages.length,1);
+ const html=R.html(pages,options);
+ assert.match(html,/>Раздел \/ захватка</);
+ assert.match(html,/data-cut-column="section"[^>]*>ПС-1<\/td>/);
+ assert.match(html,/data-cut-column="section"[^>]*>ДЭС<\/td><td[^>]+name"><b>Работа des<\/b><small>ЭС<\/small><\/td><td[^>]+comment">Комментарий ДЭС<\/td>/);
+});
