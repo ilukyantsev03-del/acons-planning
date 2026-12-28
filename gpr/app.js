@@ -270,7 +270,7 @@ function subtitle(t){
 let visibleIds=[];
 const openedFacadeFloors=new Set();
 function facadeFloorRows(task,range,timelineWidth){
- if(!range||!openedFacadeFloors.has(task.id))return '';
+ if(!range||!task.floorDetails?.length||!openedFacadeFloors.has(task.id))return '';
  return task.floorDetails.map(floor=>{
   const start=range.s+floor.offsetStart,finish=range.s+floor.offsetFinish;
   const details=[floor.axes,floor.dxf,nf(floor.volume,3)+' пог. м'];
