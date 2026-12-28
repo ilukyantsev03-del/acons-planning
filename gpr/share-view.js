@@ -39,33 +39,53 @@ function link(url,data){
 }
 function sheetsFormula(url,label){
  const quote=value=>'"'+value.replaceAll('"','""')+'"';
- const caption=label.replace(/[\t\r\n\u2028\u2029]+/g,' ').trim()||'График';
- return `=HYPERLINK(${quote(url)};${quote(caption)})`;
+ return `=HYPERLINK(${quote(url)},${quote(label)})`;
+}
+function sheetsCell(anchor){
+ const table=document.createElement('table');
+ const cell=table.createTBody().insertRow().insertCell();
+ cell.dataset.sheetsValue=JSON.stringify({'1':2,'2':anchor.textContent});
+ cell.dataset.sheetsFormula=sheetsFormula(anchor.href,anchor.textContent);
+ cell.append(anchor);
+ return table.outerHTML;
 }
 async function copy(url,label,status,format){
  const forSheets=format==='sheets';
- if(format==='label'&&label&&navigator.clipboard?.write&&root.ClipboardItem){
+ const caption=forSheets?(label.replace(/[\t\r\n\u2028\u2029]+/g,' ').trim()||'График'):label;
+ if(caption&&(format==='label'||forSheets)&&navigator.clipboard?.write&&root.ClipboardItem){
   const anchor=document.createElement('a');
-  anchor.textContent=label;
+  anchor.textContent=caption;
   anchor.href=url;
+  const html=forSheets?sheetsCell(anchor):anchor.outerHTML;
   try{
    await navigator.clipboard.write([new ClipboardItem({
     'text/plain':new Blob([url],{type:'text/plain'}),
-    'text/html':new Blob([anchor.outerHTML],{type:'text/html'})
+    'text/html':new Blob([html],{type:'text/html'})
    })]);
-   status.textContent='Ссылка с подписью скопирована';
+   status.textContent=forSheets?'Вставьте ссылку с подписью в ячейку Google Таблиц':'Ссылка с подписью скопирована';
    return;
   }catch{}
  }
- const text=forSheets?sheetsFormula(url,label):url;
+ if(forSheets){
+  const fallback=status.parentElement.querySelector('.share-link-fallback');
+  fallback.href=url;
+  fallback.textContent=caption;
+  fallback.hidden=false;
+  const range=document.createRange();
+  range.selectNode(fallback);
+  const selection=root.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+  status.textContent='Скопируйте выделенную подпись и вставьте её в ячейку';
+  return;
+ }
  try{
-  await navigator.clipboard.writeText(text);
-  status.textContent=forSheets?'Вставьте в ячейку Google Таблиц':label?'Скопирована обычная ссылка':'Ссылка скопирована';
+  await navigator.clipboard.writeText(url);
+  status.textContent=label?'Скопирована обычная ссылка':'Ссылка скопирована';
  }catch{
   const input=status.parentElement.querySelector('.share-fallback');
-  input.setAttribute('aria-label',forSheets?'Формула для Google Таблиц':'Ссылка на текущий вид');
-  input.hidden=false;input.value=text;input.select();
-  status.textContent=forSheets?'Скопируйте выделенную формулу и вставьте в ячейку':'Скопируйте выделенную ссылку';
+  input.hidden=false;input.value=url;input.select();
+  status.textContent='Скопируйте выделенную ссылку';
  }
 }
 function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,applyExtra,activate,render}){
@@ -125,7 +145,7 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
  inline.after(metricBar);
  const share=document.createElement('details');
  share.className='view-share';
- share.innerHTML='<summary class="btn dark">Поделиться</summary><div class="view-menu"><label>Подпись ссылки <input type="text" maxlength="160"></label><button class="btn" type="button" data-copy="url">Скопировать ссылку</button><button class="btn" type="button" data-copy="label">Скопировать с подписью</button><button class="btn" type="button" data-copy="sheets">Скопировать для Google Таблиц</button><input class="share-fallback" aria-label="Ссылка на текущий вид" readonly hidden><p role="status"></p></div>';
+ share.innerHTML='<summary class="btn dark">Поделиться</summary><div class="view-menu"><label>Подпись ссылки <input type="text" maxlength="160"></label><button class="btn" type="button" data-copy="url">Скопировать ссылку</button><button class="btn" type="button" data-copy="label">Скопировать с подписью</button><button class="btn" type="button" data-copy="sheets">Скопировать для Google Таблиц</button><input class="share-fallback" aria-label="Ссылка на текущий вид" readonly hidden><a class="share-link-fallback" hidden></a><p role="status"></p></div>';
  const more=document.createElement('details');
  more.className='view-more';
  more.innerHTML='<summary class="btn">Ещё</summary><div class="view-menu"></div>';
@@ -397,6 +417,7 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
   share.querySelector('label input').value=[title(),update()].filter(Boolean).join(' · ').slice(0,160);
   share.querySelector('[role=status]').textContent='';
   share.querySelector('.share-fallback').hidden=true;
+  share.querySelector('.share-link-fallback').hidden=true;
  });
  more.addEventListener('toggle',()=>{if(more.open)share.open=false;});
  const status=share.querySelector('[role=status]');
