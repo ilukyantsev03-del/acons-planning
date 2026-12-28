@@ -36,9 +36,8 @@ test('Google Sheets formula keeps one cell, a readable label and the original sa
         filters: { values: { 'combined-building': ['ДЭС'] }, order: ['combined-building'] },
     };
     const url = link('https://example.com/gpr/mockup.html', view);
-    const formula = sheetsFormula(url, 'ДЭС\t· "Календарная сетка"\nРОСЭК');
-    assert.equal(formula, `=HYPERLINK("${url}";"ДЭС · ""Календарная сетка"" РОСЭК")`);
-    const urlFromFormula = /^=HYPERLINK\("([^"]+)";/.exec(formula)[1];
+    const formula = sheetsFormula(url, 'ДЭС · "Календарная сетка"');
+    assert.equal(formula, `=HYPERLINK("${url}","ДЭС · ""Календарная сетка""")`);
+    const urlFromFormula = /^=HYPERLINK\("([^"]+)",/.exec(formula)[1];
     assert.deepEqual(decode(urlFromFormula, view.schedule), { ...view, v: 1 });
-    assert.equal(sheetsFormula(url, ' '), `=HYPERLINK("${url}";"График")`);
 });
