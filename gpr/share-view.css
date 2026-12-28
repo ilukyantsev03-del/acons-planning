@@ -8,6 +8,7 @@
 .view-share,.titlebar:not(:has(.view-share:not([hidden]))) .view-more{margin-left:auto}
 .view-navigation,.view-summary{display:flex;align-items:center;gap:8px;margin-top:5px}
 .view-navigation{flex-wrap:wrap}
+.view-navigation>.view-row-mode{flex:none;min-height:32px;max-width:100%;font-size:13px}
 .view-summary{padding:4px 0;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
 .view-summary span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .view-summary button{flex:none}
@@ -105,6 +106,7 @@
  .view-schedule-switch select{width:100%}
  .shareable-view .view-navigation,.shareable-view .view-navigation .seg{flex-wrap:nowrap;white-space:nowrap}
  .shareable-view .view-navigation{overflow:auto;scrollbar-width:thin}
+ .shareable-view .view-navigation:has(>.view-row-mode){flex-wrap:wrap}
  .shareable-view .view-navigation .seg button{flex:none;padding-inline:6px;font-size:12px}
  .shareable-view .view-summary{display:grid;grid-template-columns:minmax(0,1fr)}
  .view-wide-controls .view-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
