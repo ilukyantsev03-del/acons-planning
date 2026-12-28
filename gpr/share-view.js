@@ -91,6 +91,11 @@ function mount({host,tabs,cuts,schedule,title,workspace,facade=false,extra,apply
  navigation.className='view-navigation';
  const forecast=host.querySelector('a[href="forecast.html"]');
  navigation.append(...[forecast,tabs].filter(Boolean));
+ const rowMode=byId('rowMode');
+ if(rowMode){
+  rowMode.classList.add('view-row-mode');
+  navigation.append(rowMode);
+ }
  titlebar.after(navigation);
  const summary=document.createElement('div');
  summary.className='view-summary';
